@@ -50,6 +50,7 @@ public partial class Player : Window
     {
         var app = new Application();
         var p = new Player();
+        if (args.Contains("--health")) return args.SkipWhile(x => x != "--health").Skip(1).FirstOrDefault() is { } expected && expected != Current.ToString() ? 7 : p.Content == null ? 8 : 0;
         if (args.Contains("--desktop-test")) return p.DesktopTest();
         if (args.Contains("--gallery")) { p.GalleryTest(); return 0; }
         if (args.Contains("--motion")) { p.MotionTest(args.SkipWhile(x => x != "--motion").Skip(1).ToArray()); return 0; }
@@ -68,6 +69,7 @@ public partial class Player : Window
         if (args.Contains("--test"))
         {
             if (!TestProviders()) return 5;
+            if (!TestUpdates()) return 9;
             var enhanced = Parse("[00:01]<00:01.0>first <00:02.25>second<00:03.0>").Single();
             if (enhanced.Text != "first second" || enhanced.Words?.Length != 2 || enhanced.Words[1].Start != 2.25) return 6;
             var rows = Parse("[offset:+100]\n[00:03.25][00:05.000]Two\n[00:00.10]One");
@@ -76,14 +78,15 @@ public partial class Player : Window
             bool ok = p.Line.Text == "Watch the words move with the beat" && p.Next.Text == "Keep the music close";
             p.Fold(null!, null!); p.Fold(null!, null!); p.Close(); return ok ? 0 : 2;
         }
-        p.StartDesktop();
+        if (!FirstCopy(args.Contains("--updated"))) return 0;
+        p.StartDesktop(); p.StartUpdates(); p.AnswerKnocks();
         p.Loaded += (_, _) => p.Options(p, new RoutedEventArgs());
-        return app.Run(p);
+        int code = app.Run(p); p.FinishUpdate(); return code;
     }
     public Player()
     {
         InitializeComponent();
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("LumaLyrics/1.0");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("LumaLyrics/" + Current);
         timer.Tick += async (_, _) => { Draw(); if (clock.IsRunning || busy) return;
             string shown = spotifyTitle; SpotifyPaused();
             if (tick++ % 5 == 0 || shown != spotifyTitle) await Poll();

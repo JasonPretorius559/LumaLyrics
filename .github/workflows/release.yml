@@ -1,0 +1,81 @@
+name: Build and release
+
+# Every push to main is built and tested. When <Version> in LumaLyrics.csproj has no release yet, one is published,
+# and running copies of Luma pick it up.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { arch: x64, runner: windows-latest }
+          - { arch: arm64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - id: version
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content LumaLyrics.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Version '$version' is not in the form 1.2.3" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - run: dotnet publish LumaLyrics.csproj -c Release -r win-${{ matrix.arch }} -o out
+      - name: Check the released file
+        shell: pwsh
+        run: |
+          function Test-Luma($name, $arguments) {
+            $p = Start-Process out\LumaLyrics.exe -ArgumentList $arguments -PassThru
+            if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "$name did not finish" }
+            if ($p.ExitCode -ne 0) { throw "$name failed with code $($p.ExitCode)" }
+            "$name passed"
+          }
+          Test-Luma 'Start-up check' '--health ${{ steps.version.outputs.version }}'
+          Test-Luma 'Tests' '--test'
+          Test-Luma 'Desktop tests' '--desktop-test'
+          Move-Item out\LumaLyrics.exe LumaLyrics-${{ matrix.arch }}.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LumaLyrics-${{ matrix.arch }}
+          path: LumaLyrics-${{ matrix.arch }}.exe
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
+      - id: exists
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG is already released"; else echo "publish=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.exists.outputs.publish
+        uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - if: steps.exists.outputs.publish
+        run: gh release create "$TAG" LumaLyrics-x64.exe LumaLyrics-arm64.exe --target "$GITHUB_SHA" --title "Luma Lyrics ${TAG#v}" --generate-notes

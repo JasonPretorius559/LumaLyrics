@@ -36,6 +36,7 @@ public partial class Player
         public bool Awake { get; set; }
         public bool Show { get; set; } = true;
         public bool Overlay { get; set; }
+        public bool AutoUpdate { get; set; } = true;
         public bool HidePaused { get; set; }
         public bool Wallpaper { get; set; }
         public int Backdrop { get; set; }
@@ -125,13 +126,18 @@ public partial class Player
         catch (Exception) { prefs = new(); }
     }
     bool exiting;
+    static System.Drawing.Icon AppIcon()
+    {
+        try { return System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application; }
+        catch (Exception) { return System.Drawing.SystemIcons.Application; }
+    }
     void StartDesktop()
     {
         ReadSettings();
         desktop = true; shift = prefs.Remember ? prefs.Offset : 0;
         saveTimer.Tick += (_, _) => SaveSettings();
         timer.Tick += (_, _) => { WatchWalls(); WatchCurtain(); Pace(); };
-        tray = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = "Luma Lyrics", Visible = true };
+        tray = new Forms.NotifyIcon { Icon = AppIcon(), Text = "Luma Lyrics", Visible = true };
         tray.DoubleClick += (_, _) => RestorePlayer();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
         Loaded += (_, _) => Apply(true);
@@ -214,6 +220,7 @@ public partial class Player
         foreach (var style in Styles.Where(prefs.Pinned.Contains))
             menu.Items.Add((prefs.Style == style ? "✓   " : "     ") + style, null, (_, _) => { prefs.Style = style; RefreshStudio(); Apply(true); });
         menu.Items.Add(new Forms.ToolStripSeparator());
+        if (staged != null) menu.Items.Add($"Restart to update to {staged.Version}", null, (_, _) => RestartToUpdate());
         menu.Items.Add("Quit Luma", null, (_, _) => Close());
         var old = tray.ContextMenuStrip; tray.ContextMenuStrip = menu;
         if (old != null) Dispatcher.BeginInvoke(new Action(old.Dispose));

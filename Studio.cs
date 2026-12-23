@@ -206,6 +206,10 @@ public partial class Player
             Toggle("Show surrounding lines in Classic and Silk", prefs.Context, b => prefs.Context = b);
             Toggle("Animate transitions and moving scenes", prefs.Motion, b => prefs.Motion = b);
             Note("Word timing uses supplied timestamps when available. For line-only lyrics Luma estimates each word’s timing. Positive shifts bring the lyrics forward.");
+            Section("Updates");
+            Toggle("Update Luma automatically", prefs.AutoUpdate, b => prefs.AutoUpdate = b);
+            Note(updateNote);
+            if (staged != null) Add(Chip("Restart to update", RestartToUpdate)); else if (Released) Add(Chip("Check now", () => _ = CheckUpdates(true)));
         }
         if (tab == 3) Add(Chip("Reset all settings", () =>
         {

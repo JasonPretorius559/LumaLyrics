@@ -6,8 +6,8 @@ A Windows desktop lyrics player with animated typography, a floating player and 
 
 ## Try it
 
-1. Install the .NET 10 SDK on Windows 10 version 2004 or later, or Windows 11.
-2. Run `dotnet run --project LumaLyrics.csproj` in this directory.
+1. Download `LumaLyrics-x64.exe` from the [latest release](https://github.com/JasonPretorius559/LumaLyrics/releases/latest), or `LumaLyrics-arm64.exe` for a PC with a Snapdragon or other ARM processor. It runs on Windows 10 version 2004 or later and needs nothing installed.
+2. Put it in a folder of your own, such as Documents, and open it. The file is not code-signed, so Windows may ask you to confirm the first time.
 3. Select a style card, use the arrow keys or click the dots to switch between the 20 styles. The gallery plays a sample when there are no timed lyrics.
 4. Choose **Preview** to try the sample on the desktop. Under **Screen**, enable click-through lyrics and choose the displays. Minimize the gallery to see the overlay on its own.
 
@@ -30,6 +30,10 @@ Both are under **Screen** and in the notification area menu.
 
 The backdrop for both can be the style's colours, the album art or a picture of yours.
 
+## Updates
+
+Luma checks this repository's GitHub releases shortly after it starts and every six hours. A new version is downloaded in the background, compared with the SHA-256 checksum GitHub publishes for it, and started once out of sight to make sure it works on your PC. It is swapped in when you quit, or straight away with **Restart to update** in the notification area menu. Downloads wait while you are on a metered connection. Turn this off under **Sync**, **Updates**. The check sends GitHub nothing but Luma's version number.
+
 ## Customize
 
 - **Size** adjusts type, alignment, overlay width and location.
@@ -42,6 +46,8 @@ Use the pin beside **Floating player** to add a style to the notification area m
 
 ## Build and check
 
+Install the .NET 10 SDK. `dotnet run --project LumaLyrics.csproj` starts a development copy, which never updates itself.
+
 ```powershell
 dotnet publish -c Release -o .\bin\publish
 dotnet .\bin\publish\LumaLyrics.dll --test
@@ -49,3 +55,7 @@ dotnet .\bin\publish\LumaLyrics.dll --desktop-test
 ```
 
 The first check exercises parsing, matching and display logic. The desktop check temporarily opens test overlays and tests preference persistence using a temporary file. Both require an interactive Windows desktop. Use `--probe` with an active media session to check detection. Use `--gallery` to render sample screenshots in the current folder, or `--motion` to render a strip of frames for every style along with the time spent building each one. Add style names to limit it, for example `--motion Silk "Song Wall"`.
+
+## Release
+
+Raise `<Version>` in `LumaLyrics.csproj` and push to `main`. The workflow builds and tests both files on x64 and ARM machines, then publishes the release that running copies update to. Pushes that leave the version alone are only built and tested. To build a release file yourself, add `-r win-x64` or `-r win-arm64` to `dotnet publish`.
