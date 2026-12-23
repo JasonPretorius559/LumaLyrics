@@ -21,17 +21,22 @@ public partial class Player
     sealed class Vista : Grid
     {
         readonly Border back = new(), front = new(), shade = new() { Background = Brushes.Black, Opacity = 0 };
+        readonly BitmapCache cache = new();
+        protected override void OnDpiChanged(DpiScale old, DpiScale now) { base.OnDpiChanged(old, now); cache.RenderAtScale = now.DpiScaleX; }
         public readonly LyricView Lyrics = new() { Wall = true, VerticalAlignment = VerticalAlignment.Center };
         public Vista()
         {
             Background = Brushes.Black; ClipToBounds = true;
-            foreach (UIElement x in new UIElement[] { back, front, shade, Lyrics }) Children.Add(x);
+            // The scene stands still behind the lyrics, so it is kept as one finished picture instead of being blended again every frame.
+            var scene = new Grid { CacheMode = cache }; foreach (var x in new[] { back, front, shade }) scene.Children.Add(x);
+            Children.Add(scene); Children.Add(Lyrics);
+            Loaded += (_, _) => cache.RenderAtScale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         }
         public void Show(Brush brush, double dim)
         {
             if (front.Background == brush) return;
             back.Background = front.Background; front.Background = brush;
-            front.To(OpacityProperty, 1, back.Background == null ? 0 : 1.1, 0); shade.To(OpacityProperty, dim, 1.1);
+            front.To(OpacityProperty, 1, back.Background == null ? 0 : 1.1, 0, null, () => { if (front.Background == brush) back.Background = null; }); shade.To(OpacityProperty, dim, 1.1);
         }
     }
 
@@ -85,9 +90,27 @@ public partial class Player
     [DllImport("user32.dll")] static extern IntPtr SetParent(IntPtr child, IntPtr parent);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern int MapWindowPoints(IntPtr from, IntPtr to, ref System.Drawing.Point p, int count);
-    readonly HashSet<string> covered = new();
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int size);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Bounds bounds);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+    [StructLayout(LayoutKind.Sequential)] struct Bounds { public int Left, Top, Right, Bottom; }
+    readonly HashSet<string> covered = new(), hidden = new(); DateTime looked;
+    /// <summary>Whether a window hides the wallpaper on its display: maximized or full screen, solid, and on this virtual desktop.</summary>
+    static bool Covers(IntPtr h)
+    {
+        if (!IsWindowVisible(h) || IsIconic(h) || DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) return false;
+        if ((GetWindowLong(h, -20) & 0x20) != 0) return false; // click-through layers, such as our own overlay
+        if (!IsZoomed(h))
+        {
+            var screen = Forms.Screen.FromHandle(h).Bounds;
+            if (!GetWindowRect(h, out var r) || r.Left > screen.Left || r.Top > screen.Top || r.Right < screen.Right || r.Bottom < screen.Bottom || (GetWindowLong(h, -20) & 0x80000) != 0) return false;
+        }
+        var name = new System.Text.StringBuilder(64); GetClassName(h, name, 64);
+        return name.ToString() is not ("Progman" or "WorkerW" or "Shell_TrayWnd" or "Windows.UI.Core.CoreWindow" or "XamlExplorerHostIslandWindow");
+    }
 
     /// <summary>Asks Explorer for the layer between the wallpaper and the icons. Newer builds of Windows 11 keep it inside Progman.</summary>
     static (IntPtr Parent, IntPtr Icons) DesktopLayer()
@@ -126,7 +149,7 @@ public partial class Player
                 SetParent(made, parent); wall.Show();
             }
             var at = new System.Drawing.Point(screen.Bounds.X, screen.Bounds.Y); MapWindowPoints(IntPtr.Zero, parent, ref at, 1);
-            SetWindowPos(new WindowInteropHelper(wall).Handle, icons, at.X, at.Y, screen.Bounds.Width, screen.Bounds.Height, 0x10);
+            for (int pass = 0; pass < 2; pass++) SetWindowPos(new WindowInteropHelper(wall).Handle, icons, at.X, at.Y, screen.Bounds.Width, screen.Bounds.Height, 0x10);
         }
         RefreshBackdrops();
     }
@@ -136,8 +159,12 @@ public partial class Player
         covered.Clear();
         if (walls.Count == 0) return;
         if (walls.Values.Any(x => !IsWindow(new WindowInteropHelper(x).Handle))) { SyncWalls(); return; }
-        var front = GetForegroundWindow();
-        if (front != IntPtr.Zero && IsZoomed(front)) covered.Add(Forms.Screen.FromHandle(front).DeviceName);
+        if ((DateTime.UtcNow - looked).TotalMilliseconds > 400)
+        {
+            looked = DateTime.UtcNow; hidden.Clear();
+            EnumWindows((h, _) => { if (Covers(h)) hidden.Add(Forms.Screen.FromHandle(h).DeviceName); return true; }, IntPtr.Zero);
+        }
+        covered.UnionWith(hidden);
     }
 
     // ---- Spotify's window --------------------------------------------------------------------------------------

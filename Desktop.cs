@@ -37,6 +37,7 @@ public partial class Player
         public bool Show { get; set; } = true;
         public bool Overlay { get; set; }
         public bool AutoUpdate { get; set; } = true;
+        public int Smoothness { get; set; }
         public bool HidePaused { get; set; }
         public bool Wallpaper { get; set; }
         public int Backdrop { get; set; }
@@ -117,7 +118,7 @@ public partial class Player
         try
         {
             var cfg = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(SettingsPath));
-            if (cfg is { Size: >= 16 and <= 76, Width: >= 20 and <= 100, X: >= 0 and <= 100, Y: >= 0 and <= 100, Opacity: >= 0 and <= 100, Align: >= 0 and <= 2, Backdrop: >= 0 and <= 2, IdleMinutes: >= 1 and <= 60, Picture: not null } && Styles.Contains(cfg.Style) && cfg.Pinned != null && cfg.Disabled != null && !string.IsNullOrWhiteSpace(cfg.Font))
+            if (cfg is { Size: >= 16 and <= 76, Width: >= 20 and <= 100, X: >= 0 and <= 100, Y: >= 0 and <= 100, Opacity: >= 0 and <= 100, Align: >= 0 and <= 2, Backdrop: >= 0 and <= 2, Smoothness: >= 0 and <= 2, IdleMinutes: >= 1 and <= 60, Picture: not null } && Styles.Contains(cfg.Style) && cfg.Pinned != null && cfg.Disabled != null && !string.IsNullOrWhiteSpace(cfg.Font))
             {
                 Brush(cfg.Text); Brush(cfg.Accent); Brush(cfg.Secondary);
                 prefs = cfg;
@@ -136,14 +137,14 @@ public partial class Player
         ReadSettings();
         desktop = true; shift = prefs.Remember ? prefs.Offset : 0;
         saveTimer.Tick += (_, _) => SaveSettings();
-        timer.Tick += (_, _) => { WatchWalls(); WatchCurtain(); Pace(); };
+        timer.Tick += (_, _) => { Tune(); WatchWalls(); WatchCurtain(); Pace(); };
         tray = new Forms.NotifyIcon { Icon = AppIcon(), Text = "Luma Lyrics", Visible = true };
         tray.DoubleClick += (_, _) => RestorePlayer();
-        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged; Microsoft.Win32.SystemEvents.SessionSwitch += SessionChanged;
         Loaded += (_, _) => Apply(true);
         Closed += (_, _) =>
         {
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged; Microsoft.Win32.SystemEvents.SessionSwitch -= SessionChanged;
             timer.Stop(); if (drawing) CompositionTarget.Rendering -= Frame; pending?.Cancel(); SaveSettings(); exiting = true; studio?.Close();
             tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
             foreach (var m in mirrors.Values.Concat(walls.Values).Concat(curtain)) m.Close();
@@ -155,7 +156,7 @@ public partial class Player
     /// <summary>Follow the display's refresh while something moves, and release it when nothing does.</summary>
     void Pace()
     {
-        bool wanted = SampleMoves || LyricsMove;
+        bool wanted = !locked && (SampleMoves || LyricsMove);
         if (wanted == drawing) return;
         drawing = wanted;
         if (wanted) CompositionTarget.Rendering += Frame; else CompositionTarget.Rendering -= Frame;
@@ -163,7 +164,7 @@ public partial class Player
     void Frame(object? sender, EventArgs e)
     {
         // WPF can raise this more than once for the same frame.
-        var at = ((RenderingEventArgs)e).RenderingTime; if (at == lastFrame) return; lastFrame = at;
+        var at = ((RenderingEventArgs)e).RenderingTime; if (at == lastFrame || !Due(at)) return;
         if (SampleMoves) { sample!.InvalidateVisual(); hovered?.InvalidateVisual(); }
         if (!LyricsMove) return;
         if (StageView.IsVisible && WindowState != WindowState.Minimized)
@@ -225,6 +226,13 @@ public partial class Player
         var old = tray.ContextMenuStrip; tray.ContextMenuStrip = menu;
         if (old != null) Dispatcher.BeginInvoke(new Action(old.Dispose));
     }
+    // Nothing can be seen while Windows is locked, so nothing is drawn.
+    void SessionChanged(object sender, Microsoft.Win32.SessionSwitchEventArgs e) => Dispatcher.BeginInvoke(new Action(() =>
+    {
+        if (e.Reason is Microsoft.Win32.SessionSwitchReason.SessionLock or Microsoft.Win32.SessionSwitchReason.ConsoleDisconnect) locked = true;
+        else if (e.Reason is Microsoft.Win32.SessionSwitchReason.SessionUnlock or Microsoft.Win32.SessionSwitchReason.ConsoleConnect) locked = false;
+        Pace();
+    }));
     void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(() => { SyncScreens(); SyncWalls(); RefreshStudio(); }));
     void SyncScreens()
     {
@@ -254,7 +262,8 @@ public partial class Player
             }
             var bounds = screen.WorkingArea;
             int width = (int)(bounds.Width * prefs.Width / 100), height = Math.Min(bounds.Height, (int)(bounds.Height * .30));
-            SetWindowPos(new WindowInteropHelper(m).Handle, new IntPtr(-1), bounds.X + (int)((bounds.Width - width) * prefs.X / 100),
+            // Twice, because arriving on a display with other scaling makes Windows resize the window.
+            for (int pass = 0; pass < 2; pass++) SetWindowPos(new WindowInteropHelper(m).Handle, new IntPtr(-1), bounds.X + (int)((bounds.Width - width) * prefs.X / 100),
                 bounds.Y + (int)((bounds.Height - height) * prefs.Y / 100), width, height, 0x10);
         }
     }

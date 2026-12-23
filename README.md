@@ -15,6 +15,8 @@ A Windows desktop lyrics player with animated typography, a floating player and 
 
 Each word arrives on a spring at the moment it is sung, and lines glide rather than cut. Frames follow the display's refresh while lyrics are moving and stop when nothing is. Type is drawn as outlines in Segoe UI Variable, with Segoe UI as the fallback on Windows 10. Turn off **Animate transitions and moving scenes** under **Sync** for still lyrics. Luma also follows the Windows animation setting.
 
+**Smoothness**, also under **Sync**, fits the animation to your PC. Automatic draws at the display's refresh rate, holds to about 60 frames a second on battery, and drops to 30 with simpler effects under Windows energy saver, over Remote Desktop or without graphics acceleration. If frames keep arriving late, it steps down by itself and tries the fuller look again later. Nothing is drawn while Windows is locked, and the wallpaper rests while a maximized or full-screen window covers it.
+
 ## Play your music
 
 Luma follows Windows media controls and favours Spotify when multiple sessions are playing. Start your track, then use the folder icon to load a matching LRC or YRC file. Enhanced LRC and YRC can supply individual word timings. Luma estimates the word timing for line-only files.
@@ -25,7 +27,7 @@ Luma follows Windows media controls and favours Spotify when multiple sessions a
 
 Both are under **Screen** and in the notification area menu.
 
-- **Wallpaper** plays the lyrics behind your desktop icons on the displays you have chosen. Your own wallpaper is untouched and returns when you turn it off. It rests while a maximized window covers it.
+- **Wallpaper** plays the lyrics behind your desktop icons on the displays you have chosen. Your own wallpaper is untouched and returns when you turn it off.
 - **Lyric lock screen** fills the screen with a clock, the lyrics and the current track. Start it yourself, or let it start when the PC has been idle with music playing. Windows does not let apps draw on its real lock screen, so **the PC is not locked while this is showing**. By default the first key or mouse movement locks Windows and you sign in as usual.
 
 The backdrop for both can be the style's colours, the album art or a picture of yours.

@@ -174,7 +174,7 @@ public class LyricView : FrameworkElement
     /// <summary>A layer with a real blur, or null once this frame's few layers are taken. Words with much the same blur share one, which spares the graphics card.</summary>
     internal DrawingContext? Soft(double radius)
     {
-        int key = Math.Max(1, (int)Math.Round(radius));
+        int key = Math.Clamp((int)Math.Round(radius), 1, 18); // wider blurs look much the same and cost far more
         for (int i = 0; i < used; i++) if (open[i].Radius == key) return open[i].Context;
         if (used == soft.Length) return null;
         var v = soft[used];

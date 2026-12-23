@@ -205,6 +205,9 @@ public partial class Player
             Toggle("Highlight the current word in line styles", prefs.Words, b => prefs.Words = b);
             Toggle("Show surrounding lines in Classic and Silk", prefs.Context, b => prefs.Context = b);
             Toggle("Animate transitions and moving scenes", prefs.Motion, b => prefs.Motion = b);
+            Note("Smoothness");
+            Choices(["Automatic", "Smoothest", "Save power"], prefs.Smoothness, n => { prefs.Smoothness = n; strain = 0; Settle(); });
+            Note("Automatic follows your display's refresh rate, eases off on battery, and simplifies the effects on slower PCs.");
             Note("Word timing uses supplied timestamps when available. For line-only lyrics Luma estimates each word’s timing. Positive shifts bring the lyrics forward.");
             Section("Updates");
             Toggle("Update Luma automatically", prefs.AutoUpdate, b => prefs.AutoUpdate = b);

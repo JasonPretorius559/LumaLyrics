@@ -209,8 +209,8 @@ public partial class Player
             Title = "Luma Lyrics",
             Width = Math.Min(1460, bounds.Width * .94),
             Height = Math.Min(930, bounds.Height * .93),
-            MinWidth = 900,
-            MinHeight = 610,
+            MinWidth = Math.Min(900, bounds.Width * .94),
+            MinHeight = Math.Min(610, bounds.Height * .93),
             Background = Brushes.Black,
             Foreground = Brushes.White,
             WindowStyle = WindowStyle.None,
@@ -222,7 +222,7 @@ public partial class Player
         int round = 2; DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(studio).EnsureHandle(), 33, ref round, sizeof(int));
         var root = new Grid { Background = Brushes.Black, ClipToBounds = true }; studio.Content = root;
         var body = new StackPanel();
-        gallery = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false };
+        gallery = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false, PanningMode = PanningMode.VerticalOnly };
         root.Children.Add(gallery); Glide.Smooth(gallery);
         var heroGrid = new Grid();
         backdrop = new Border { Opacity = 0, IsHitTestVisible = false }; heroGrid.Children.Add(backdrop);
@@ -309,7 +309,7 @@ public partial class Player
         right.Children.Add(SymbolButton("\uE8BB", "Close", () => studio.Close()));
         top.Children.Add(right);
         page = new StackPanel { Margin = new Thickness(3, 4, 4, 5) };
-        scroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        scroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, PanningMode = PanningMode.VerticalOnly };
         scroll.Resources[typeof(ScrollBar)] = FindResource("Bar"); Glide.Smooth(scroll);
         pop = Glass(scroll, 26); pop.Visibility = Visibility.Collapsed; pop.RenderTransformOrigin = new Point(.8, 0);
         popShift = new TranslateTransform(); pop.RenderTransform = new TransformGroup { Children = { new ScaleTransform(), popShift } }; pop.Width = 356; pop.Margin = new Thickness(0, 68, 21, 22); pop.Padding = new Thickness(19, 14, 12, 16);
@@ -320,9 +320,9 @@ public partial class Player
         studio.SizeChanged += (_, _) =>
         {
             if (studio == null) return;
-            hero.Height = Math.Clamp(studio.ActualHeight * .74, 490, 850);
-            pop.MaxHeight = Math.Max(320, studio.ActualHeight - 100);
-            cards.Columns = studio.ActualWidth >= 1200 ? 5 : studio.ActualWidth >= 1010 ? 4 : 3;
+            hero.Height = Math.Clamp(studio.ActualHeight * .74, Math.Min(490, studio.ActualHeight * .92), 1200);
+            pop.MaxHeight = Math.Max(240, studio.ActualHeight - 90);
+            cards.Columns = Math.Clamp((int)(studio.ActualWidth / 245), 2, 8);
             pill.Margin = new Thickness(0, 0, studio.ActualWidth < 1030 ? 145 : 0, 0);
             UpdateHero();
         };

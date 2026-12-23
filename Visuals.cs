@@ -97,8 +97,9 @@ public partial class Player
         double wall = frozen ?? motion.Elapsed.TotalSeconds;
         double now = tile && !view.Live ? 9.9 : demo ? frozen ?? (wall + 20 + shift) % 16 : (frozen ?? (clock.IsRunning || desktop ? LiveTime() : seconds)) + shift + Early;
         int i = Array.FindLastIndex(rows, c => c.Time <= now);
-        if (i < 0) return;
-        new Score(this, view, dc, rows, demo ? 16 : duration, now, wall).Draw(i);
+        var score = new Score(this, view, dc, rows, demo ? 16 : duration, now, wall);
+        if (i >= 0) score.Draw(i);
+        score.Wait(i);
     }
 
     enum Way { Light, Arrive, Focus, Letters }
@@ -155,6 +156,8 @@ public partial class Player
             var target = dc; Matrix all = m;
             if (blur > .6)
             {
+                if (host.quality > 0) { if (brush is SolidColorBrush { Color.A: < 90 }) return; blur = 0; }
+                else
                 if (view.Soft(blur) is { } layer) { target = layer; all = m * place; }
                 else if (brush is SolidColorBrush { Color.A: < 90 }) return; // faint and unblurred would look like a mistake
             }
@@ -307,7 +310,7 @@ public partial class Player
         public void Draw(int i)
         {
             bool dots = !compact && style is "Record" or "Magnetic Rose";
-            if (dots) (view.Dots ??= new()).Begin(w, h, VisualTreeHelper.GetDpi(view).DpiScaleX); else view.Dots = null;
+            if (dots) (view.Dots ??= new()).Begin(w, h, VisualTreeHelper.GetDpi(view).DpiScaleX * (host.quality > 1 ? .6 : 1)); else view.Dots = null;
             if (prefs.Shadow) Box(0, 0, w, h, 18, Colors.Black, .36);
             else if (view.Overlay)
             {
@@ -325,6 +328,20 @@ public partial class Player
             }
             if (row != null) Scene(row, false);
             if (dots) view.Dots!.Draw(dc);
+        }
+
+        /// <summary>Three dots fill during an intro or a break, so the screen shows when the singing starts.</summary>
+        public void Wait(int i)
+        {
+            if (compact || i + 1 >= rows.Length || i >= 0 && !string.IsNullOrWhiteSpace(rows[i].Text)) return;
+            double from = i < 0 ? 0 : rows[i].Time, to = rows[i + 1].Time, span = to - from; if (span < 4) return;
+            double shown = Ease.InOut((now - from) / .8) * (1 - Ease.Clamp((now - to + .35) / .3)); if (shown <= 0) return;
+            double size = fs * .15, breath = animate ? 1 + .1 * Math.Sin(t * 2.4) : 1, gap = size * 3.4, left = align < .25 ? w * .06 + size : align > .75 ? w * .94 - size - gap * 2 : cx - gap;
+            for (int n = 0; n < 3; n++)
+            {
+                double fill = Ease.Clamp((now - from) / (span - .4) * 3 - n), radius = size * breath * (.86 + .14 * fill);
+                dc.DrawEllipse(Ink(Ease.Mix(muted, hi, fill), shown * Ease.Lerp(.35, 1, fill)), null, new(left + n * gap, cy), radius, radius);
+            }
         }
 
         /// <summary>Unsung text waits for the previous line to clear, then rises into place.</summary>
@@ -519,7 +536,10 @@ public partial class Player
                 double a = Age(r, item.Word); if (a < 0) break;
                 var letters = item.Shape.Letters; double typed = Ease.Clamp(a / (Length(r, item.Word) * .62)) * letters.Length;
                 Color c = Ease.Mix(hi, fg, prefs.Words ? Ease.InOut((a - Length(r, item.Word)) / .4) : 1);
-                for (int n = 0; n < letters.Length && n < typed; n++)
+                // A finished word is one shape. Only the word being typed needs its letters drawn apart.
+                bool whole = typed >= letters.Length && (typed - letters.Length + 1) * 1.6 >= 1 && a > Length(r, item.Word) * .62 + .05;
+                if (whole) Word(item.Shape, left + item.X, Baseline(b, item.Line, cy), b.Size, c, 1);
+                else for (int n = 0; n < letters.Length && n < typed; n++)
                 {
                     var m = Matrix.Identity; m.Translate(letters[n].X, 0); m.Scale(b.Size / 100, b.Size / 100); m.Translate(left + item.X, Baseline(b, item.Line, cy));
                     Put(letters[n].Outline, m, Ink(c, Ease.Clamp((typed - n) * 1.6)));
