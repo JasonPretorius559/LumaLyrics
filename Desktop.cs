@@ -37,6 +37,12 @@ public partial class Player
         public bool Show { get; set; } = true;
         public bool Overlay { get; set; }
         public bool HidePaused { get; set; }
+        public bool Wallpaper { get; set; }
+        public int Backdrop { get; set; }
+        public string Picture { get; set; } = "";
+        public bool IdleStart { get; set; }
+        public double IdleMinutes { get; set; } = 5;
+        public bool LockAfter { get; set; } = true;
         public int Align { get; set; } = 1;
         public double Size { get; set; } = 34;
         public double Opacity { get; set; } = 100;
@@ -52,7 +58,7 @@ public partial class Player
     readonly Stopwatch sincePoll = Stopwatch.StartNew();
     bool playing, desktop, held;
     readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
-    readonly DispatcherTimer frames = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    bool drawing; TimeSpan lastFrame;
     readonly Dictionary<string, Window> mirrors = new();
     Forms.NotifyIcon? tray;
     Brush? art;
@@ -95,7 +101,8 @@ public partial class Player
         Topmost = prefs.Above;
         var fill = Panel.Background.Clone(); fill.Opacity = prefs.Opacity / 100; Panel.Background = fill;
         Shadow.Opacity = fill.Opacity;
-        if (rebuild && desktop) { BuildMenu(); SyncScreens(); }
+        if (rebuild && desktop) { BuildMenu(); SyncScreens(); SyncWalls(); }
+        RefreshBackdrops();
         if (desktop) { saveTimer.Stop(); saveTimer.Start(); }
         Draw();
         sample?.InvalidateVisual();
@@ -109,7 +116,7 @@ public partial class Player
         try
         {
             var cfg = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(SettingsPath));
-            if (cfg is { Size: >= 16 and <= 76, Width: >= 20 and <= 100, X: >= 0 and <= 100, Y: >= 0 and <= 100, Opacity: >= 0 and <= 100, Align: >= 0 and <= 2 } && Styles.Contains(cfg.Style) && cfg.Pinned != null && cfg.Disabled != null && !string.IsNullOrWhiteSpace(cfg.Font))
+            if (cfg is { Size: >= 16 and <= 76, Width: >= 20 and <= 100, X: >= 0 and <= 100, Y: >= 0 and <= 100, Opacity: >= 0 and <= 100, Align: >= 0 and <= 2, Backdrop: >= 0 and <= 2, IdleMinutes: >= 1 and <= 60, Picture: not null } && Styles.Contains(cfg.Style) && cfg.Pinned != null && cfg.Disabled != null && !string.IsNullOrWhiteSpace(cfg.Font))
             {
                 Brush(cfg.Text); Brush(cfg.Accent); Brush(cfg.Secondary);
                 prefs = cfg;
@@ -123,14 +130,7 @@ public partial class Player
         ReadSettings();
         desktop = true; shift = prefs.Remember ? prefs.Offset : 0;
         saveTimer.Tick += (_, _) => SaveSettings();
-        frames.Tick += (_, _) =>
-        {
-            if (sample?.IsVisible == true) sample.InvalidateVisual();
-            if (cues.Length == 0 || !prefs.Show || (!playing && !clock.IsRunning && prefs.Style != "Record" && prefs.Style != "Magnetic Rose")) return;
-            if (StageView.IsVisible && WindowState != WindowState.Minimized) StageView.InvalidateVisual();
-            foreach (var m in mirrors.Values) if (m.IsVisible) ((LyricView)m.Content).InvalidateVisual();
-        };
-        frames.Start();
+        timer.Tick += (_, _) => { WatchWalls(); WatchCurtain(); Pace(); };
         tray = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = "Luma Lyrics", Visible = true };
         tray.DoubleClick += (_, _) => RestorePlayer();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
@@ -138,11 +138,34 @@ public partial class Player
         Closed += (_, _) =>
         {
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
-            timer.Stop(); frames.Stop(); pending?.Cancel(); SaveSettings(); exiting = true; studio?.Close();
+            timer.Stop(); if (drawing) CompositionTarget.Rendering -= Frame; pending?.Cancel(); SaveSettings(); exiting = true; studio?.Close();
             tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
-            foreach (var m in mirrors.Values) m.Close();
+            foreach (var m in mirrors.Values.Concat(walls.Values).Concat(curtain)) m.Close();
             if (held) SetThreadExecutionState(0x80000000);
         };
+    }
+    bool SampleMoves => sample?.IsVisible == true && studio?.WindowState != WindowState.Minimized;
+    bool LyricsMove => cues.Length > 0 && prefs.Show && (playing || clock.IsRunning || prefs.Style is "Record" or "Magnetic Rose") && (StageView.IsVisible && WindowState != WindowState.Minimized || Stages.Any());
+    /// <summary>Follow the display's refresh while something moves, and release it when nothing does.</summary>
+    void Pace()
+    {
+        bool wanted = SampleMoves || LyricsMove;
+        if (wanted == drawing) return;
+        drawing = wanted;
+        if (wanted) CompositionTarget.Rendering += Frame; else CompositionTarget.Rendering -= Frame;
+    }
+    void Frame(object? sender, EventArgs e)
+    {
+        // WPF can raise this more than once for the same frame.
+        var at = ((RenderingEventArgs)e).RenderingTime; if (at == lastFrame) return; lastFrame = at;
+        if (SampleMoves) { sample!.InvalidateVisual(); hovered?.InvalidateVisual(); }
+        if (!LyricsMove) return;
+        if (StageView.IsVisible && WindowState != WindowState.Minimized)
+        {
+            StageView.InvalidateVisual();
+            if (duration > 0) Progress.Width = Math.Clamp(LiveTime() / duration, 0, 1) * Rail.ActualWidth;
+        }
+        foreach (var view in Stages) view.InvalidateVisual();
     }
     int DesktopTest()
     {
@@ -185,6 +208,8 @@ public partial class Player
         menu.Items.Add("Customize…", null, (_, _) => { RestorePlayer(); Options(this, new RoutedEventArgs()); });
         menu.Items.Add(prefs.Show ? "Hide lyrics" : "Show lyrics", null, (_, _) => { prefs.Show = !prefs.Show; RefreshStudio(); Apply(true); });
         menu.Items.Add(prefs.Overlay ? "Disable overlay" : "Enable overlay", null, (_, _) => { prefs.Overlay = !prefs.Overlay; RefreshStudio(); Apply(true); });
+        menu.Items.Add(prefs.Wallpaper ? "Stop lyric wallpaper" : "Lyric wallpaper", null, (_, _) => { prefs.Wallpaper = !prefs.Wallpaper; RefreshStudio(); Apply(true); });
+        menu.Items.Add("Lyric lock screen", null, (_, _) => ShowCurtain());
         menu.Items.Add(new Forms.ToolStripSeparator());
         foreach (var style in Styles.Where(prefs.Pinned.Contains))
             menu.Items.Add((prefs.Style == style ? "✓   " : "     ") + style, null, (_, _) => { prefs.Style = style; RefreshStudio(); Apply(true); });
@@ -193,7 +218,7 @@ public partial class Player
         var old = tray.ContextMenuStrip; tray.ContextMenuStrip = menu;
         if (old != null) Dispatcher.BeginInvoke(new Action(old.Dispose));
     }
-    void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(() => { SyncScreens(); RefreshStudio(); }));
+    void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(() => { SyncScreens(); SyncWalls(); RefreshStudio(); }));
     void SyncScreens()
     {
         var screens = Forms.Screen.AllScreens.Where(x => prefs.Overlay && !prefs.Disabled.Contains(x.DeviceName)).ToArray();
@@ -249,7 +274,9 @@ public partial class Player
             if (visible) ((LyricView)m.Content).InvalidateVisual();
         }
         if (needsPosition) SyncScreens();
-        bool keep = prefs.Awake && visible && (playing || clock.IsRunning);
+        foreach (var x in walls.Values.Concat(curtain.TakeLast(1))) ((Vista)x.Content).Lyrics.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
+        foreach (var view in Stages) view.InvalidateVisual();
+        bool keep = (prefs.Awake || curtain.Count > 0) && visible && (playing || clock.IsRunning);
         if (keep != held) { SetThreadExecutionState(keep ? 0x80000002u : 0x80000000u); held = keep; }
     }
 }

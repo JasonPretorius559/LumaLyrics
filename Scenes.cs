@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
+using Forms = System.Windows.Forms;
+
+namespace Luma;
+
+/// <summary>Lyrics behind the desktop icons, and a full-screen view that hands over to the Windows lock screen.</summary>
+public partial class Player
+{
+    /// <summary>A picture that crossfades when it changes, with lyrics on top.</summary>
+    sealed class Vista : Grid
+    {
+        readonly Border back = new(), front = new(), shade = new() { Background = Brushes.Black, Opacity = 0 };
+        public readonly LyricView Lyrics = new() { Wall = true, VerticalAlignment = VerticalAlignment.Center };
+        public Vista()
+        {
+            Background = Brushes.Black; ClipToBounds = true;
+            foreach (UIElement x in new UIElement[] { back, front, shade, Lyrics }) Children.Add(x);
+        }
+        public void Show(Brush brush, double dim)
+        {
+            if (front.Background == brush) return;
+            back.Background = front.Background; front.Background = brush;
+            front.To(OpacityProperty, 1, back.Background == null ? 0 : 1.1, 0); shade.To(OpacityProperty, dim, 1.1);
+        }
+    }
+
+    readonly Dictionary<string, Window> walls = new();
+    readonly List<Window> curtain = new();
+    Brush? coverScene; (string Path, Brush? Brush) picture;
+    TextBlock? clockFace, clockDate, nowTitle, nowArtist; Border? nowCover;
+    IEnumerable<Vista> Sceneries => walls.Values.Concat(curtain).Select(x => (Vista)x.Content);
+    IEnumerable<LyricView> Stages => mirrors.Values.Where(x => x.IsVisible).Select(x => (LyricView)x.Content)
+        .Concat(walls.Where(x => !covered.Contains(x.Key)).Select(x => x.Value).Concat(curtain).Select(x => ((Vista)x.Content).Lyrics).Where(x => x.IsVisible));
+
+    // ---- backdrops ---------------------------------------------------------------------------------------------
+    (Brush Brush, double Dim) Backdrop()
+    {
+        if (prefs.Backdrop == 1 && coverScene != null) return (coverScene, .46);
+        if (prefs.Backdrop == 2 && prefs.Picture != "")
+        {
+            if (picture.Path != prefs.Picture)
+            {
+                picture = (prefs.Picture, null);
+                try
+                {
+                    var image = new BitmapImage(); image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad; image.DecodePixelWidth = 2560; image.UriSource = new Uri(prefs.Picture); image.EndInit(); image.Freeze();
+                    var brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill }; brush.Freeze(); picture.Brush = brush;
+                }
+                catch (Exception) { /* A moved or unreadable picture falls back to the style's colours. */ }
+            }
+            if (picture.Brush != null) return (picture.Brush, .38);
+        }
+        return (Sky(activeIndex), 0);
+    }
+    void RefreshBackdrops()
+    {
+        if (walls.Count + curtain.Count == 0) return;
+        var (brush, dim) = Backdrop(); foreach (var s in Sceneries) s.Show(brush, dim);
+    }
+    static Brush Diffuse(BitmapSource cover)
+    {
+        var v = new DrawingVisual { Effect = new BlurEffect { Radius = 70 } };
+        using (var dc = v.RenderOpen()) dc.DrawImage(cover, new Rect(-90, -230, 820, 820));
+        var b = new RenderTargetBitmap(640, 360, 96, 96, PixelFormats.Pbgra32); b.Render(v); b.Freeze();
+        var brush = new ImageBrush(b) { Stretch = Stretch.UniformToFill }; brush.Freeze(); return brush;
+    }
+
+    // ---- wallpaper ---------------------------------------------------------------------------------------------
+    delegate bool EnumProc(IntPtr hwnd, IntPtr state);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string name, string? title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string? title);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc visit, IntPtr state);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint message, IntPtr w, IntPtr l, uint flags, uint wait, out IntPtr result);
+    [DllImport("user32.dll")] static extern IntPtr SetParent(IntPtr child, IntPtr parent);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern int MapWindowPoints(IntPtr from, IntPtr to, ref System.Drawing.Point p, int count);
+    readonly HashSet<string> covered = new();
+
+    /// <summary>Asks Explorer for the layer between the wallpaper and the icons. Newer builds of Windows 11 keep it inside Progman.</summary>
+    static (IntPtr Parent, IntPtr Icons) DesktopLayer()
+    {
+        var progman = FindWindow("Progman", null); if (progman == IntPtr.Zero) return default;
+        SendMessageTimeout(progman, 0x052C, new IntPtr(0xD), new IntPtr(1), 0, 1000, out _);
+        var icons = FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
+        if (icons != IntPtr.Zero && FindWindowEx(progman, IntPtr.Zero, "WorkerW", null) != IntPtr.Zero) return (progman, icons);
+        IntPtr layer = IntPtr.Zero;
+        EnumWindows((h, _) =>
+        {
+            if (FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero) layer = FindWindowEx(IntPtr.Zero, h, "WorkerW", null);
+            return layer == IntPtr.Zero;
+        }, IntPtr.Zero);
+        return (layer, IntPtr.Zero);
+    }
+    bool wallFailed;
+    void SyncWalls()
+    {
+        var screens = Forms.Screen.AllScreens.Where(x => prefs.Wallpaper && !prefs.Disabled.Contains(x.DeviceName)).ToArray();
+        foreach (var key in walls.Keys.ToArray())
+            if (!screens.Any(x => x.DeviceName == key) || !IsWindow(new WindowInteropHelper(walls[key]).Handle)) { walls[key].Close(); walls.Remove(key); }
+        if (screens.Length == 0) return;
+        var (parent, icons) = DesktopLayer(); wallFailed = parent == IntPtr.Zero; if (wallFailed) return;
+        foreach (var screen in screens)
+        {
+            if (!walls.TryGetValue(screen.DeviceName, out var wall))
+            {
+                var scene = new Vista(); scene.Lyrics.Host = this;
+                scene.SizeChanged += (_, _) => scene.Lyrics.Height = scene.ActualHeight * .5;
+                wall = new Window { Content = scene, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Background = Brushes.Black, Width = 10, Height = 10, Left = -20000, Top = -20000, Title = "Luma wallpaper" };
+                walls.Add(screen.DeviceName, wall);
+                var made = new WindowInteropHelper(wall).EnsureHandle();
+                SetWindowLong(made, -16, GetWindowLong(made, -16) & ~unchecked((int)0x80C40000) | 0x40000000);
+                SetWindowLong(made, -20, GetWindowLong(made, -20) | 0x08000000 | 0x20);
+                SetParent(made, parent); wall.Show();
+            }
+            var at = new System.Drawing.Point(screen.Bounds.X, screen.Bounds.Y); MapWindowPoints(IntPtr.Zero, parent, ref at, 1);
+            SetWindowPos(new WindowInteropHelper(wall).Handle, icons, at.X, at.Y, screen.Bounds.Width, screen.Bounds.Height, 0x10);
+        }
+        RefreshBackdrops();
+    }
+    /// <summary>Runs with the slow timer: recovers from an Explorer restart and rests while a maximized window hides the wallpaper.</summary>
+    void WatchWalls()
+    {
+        covered.Clear();
+        if (walls.Count == 0) return;
+        if (walls.Values.Any(x => !IsWindow(new WindowInteropHelper(x).Handle))) { SyncWalls(); return; }
+        var front = GetForegroundWindow();
+        if (front != IntPtr.Zero && IsZoomed(front)) covered.Add(Forms.Screen.FromHandle(front).DeviceName);
+    }
+
+    // ---- Spotify's window --------------------------------------------------------------------------------------
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int size);
+    IntPtr spotify; DateTime soughtSpotify; string spotifyTitle = "";
+    readonly System.Text.StringBuilder caption = new(512);
+    /// <summary>
+    /// Windows can take ten seconds to pass on that Spotify was paused, but Spotify's own window drops the song name at once.
+    /// Null means the window can't tell, for instance while it is closed to the notification area.
+    /// </summary>
+    bool? SpotifyPaused()
+    {
+        if (watched?.SourceAppUserModelId.Contains("Spotify", StringComparison.OrdinalIgnoreCase) != true) return null;
+        if (!IsWindow(spotify) && (DateTime.UtcNow - soughtSpotify).TotalSeconds > 5)
+        {
+            soughtSpotify = DateTime.UtcNow; spotify = IntPtr.Zero;
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName("Spotify")) using (p) if (p.MainWindowTitle != "") spotify = p.MainWindowHandle;
+        }
+        caption.Clear(); if (spotify == IntPtr.Zero || GetWindowText(spotify, caption, 512) == 0) { spotifyTitle = ""; return null; }
+        spotifyTitle = caption.ToString();
+        return spotifyTitle is "Spotify" or "Spotify Free" or "Spotify Premium" ? true : spotifyTitle.Contains(" - ") ? false : null;
+    }
+
+    // ---- lyric lock screen -------------------------------------------------------------------------------------
+    [StructLayout(LayoutKind.Sequential)] struct LastInput { public uint Size, Time; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput info);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool LockWorkStation();
+    static uint InputTime() { var x = new LastInput { Size = 8 }; GetLastInputInfo(ref x); return x.Time; }
+    uint curtainInput; DateTime curtainShown; bool lifting, idleSpent;
+    void ShowCurtain()
+    {
+        if (curtain.Count > 0) return;
+        lifting = false; curtainShown = DateTime.UtcNow;
+        foreach (var screen in Forms.Screen.AllScreens.OrderBy(x => x.Primary))
+        {
+            var scene = new Vista(); scene.Lyrics.Host = this;
+            scene.SizeChanged += (_, _) => { scene.Lyrics.Height = scene.ActualHeight * .44; scene.Lyrics.Margin = new Thickness(0, scene.ActualHeight * .1, 0, 0); };
+            if (screen.Primary) Furnish(scene); else scene.Lyrics.Visibility = Visibility.Collapsed;
+            var w = new Window { Content = scene, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true, ShowActivated = screen.Primary, Background = Brushes.Black, Cursor = Cursors.None, Width = 10, Height = 10, Title = "Luma lock screen", FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"), Foreground = Brushes.White };
+            curtain.Add(w);
+            SetWindowPos(new WindowInteropHelper(w).EnsureHandle(), new IntPtr(-1), screen.Bounds.X, screen.Bounds.Y, screen.Bounds.Width, screen.Bounds.Height, 0x10);
+            w.Show();
+            SetWindowPos(new WindowInteropHelper(w).Handle, new IntPtr(-1), screen.Bounds.X, screen.Bounds.Y, screen.Bounds.Width, screen.Bounds.Height, 0x10);
+            scene.To(OpacityProperty, 1, .7, 0);
+        }
+        RefreshBackdrops(); Draw(); WatchCurtain(); Pace();
+    }
+    void Furnish(Vista scene)
+    {
+        var display = new FontFamily(Shape.Display);
+        var top = new StackPanel { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 72, 0, 0) };
+        clockDate = Label("", 22, "#DDFFFFFF", true); clockDate.HorizontalAlignment = HorizontalAlignment.Center;
+        clockFace = Label("", 124, "#FFFFFF", true); clockFace.FontFamily = display; clockFace.FontWeight = FontWeights.Bold; clockFace.HorizontalAlignment = HorizontalAlignment.Center; clockFace.Margin = new Thickness(0, -14, 0, 0);
+        top.Children.Add(clockDate); top.Children.Add(clockFace); scene.Children.Add(top);
+        var now = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 56) };
+        nowCover = new Border { Width = 54, Height = 54, CornerRadius = new CornerRadius(13), Margin = new Thickness(0, 0, 15, 0) };
+        nowTitle = Label("", 18, "#FFFFFF", true); nowTitle.MaxWidth = 460; nowTitle.TextWrapping = TextWrapping.NoWrap; nowTitle.TextTrimming = TextTrimming.CharacterEllipsis;
+        nowArtist = Label("", 15, "#B8FFFFFF"); nowArtist.MaxWidth = 460; nowArtist.TextWrapping = TextWrapping.NoWrap; nowArtist.TextTrimming = TextTrimming.CharacterEllipsis;
+        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; names.Children.Add(nowTitle); names.Children.Add(nowArtist);
+        now.Children.Add(nowCover); now.Children.Add(names); scene.Children.Add(now);
+    }
+    /// <summary>Runs with the slow timer. Windows reports input even when another app holds the keyboard, so any key or movement ends the view.</summary>
+    void WatchCurtain()
+    {
+        uint input = InputTime();
+        if (curtain.Count == 0)
+        {
+            uint idle = unchecked((uint)Environment.TickCount - input);
+            if (idle < 2000) idleSpent = false;
+            if (prefs.IdleStart && !idleSpent && playing && cues.Length > 0 && idle > prefs.IdleMinutes * 60000) { idleSpent = true; ShowCurtain(); }
+            return;
+        }
+        clockFace!.Text = DateTime.Now.ToString("t"); clockDate!.Text = DateTime.Now.ToString("dddd, d MMMM");
+        nowTitle!.Text = title; nowArtist!.Text = artist; nowCover!.Background = Cover.Background; nowCover.Visibility = Cover.Background == null ? Visibility.Collapsed : Visibility.Visible;
+        // The click or key that opened the view is still settling for a moment.
+        if ((DateTime.UtcNow - curtainShown).TotalSeconds < .9) curtainInput = input;
+        else if (input != curtainInput) LiftCurtain();
+    }
+    void LiftCurtain()
+    {
+        if (lifting) return; lifting = true;
+        // Lock first and uncover afterwards, so the desktop is not shown in between.
+        bool locked = prefs.LockAfter && LockWorkStation();
+        var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(locked ? 1.5 : .05) };
+        wait.Tick += (_, _) => { wait.Stop(); DropCurtain(!locked); }; wait.Start();
+    }
+    void DropCurtain(bool fade)
+    {
+        var old = curtain.ToArray(); curtain.Clear();
+        foreach (var w in old) { if (fade) { ((UIElement)w.Content).To(OpacityProperty, 0, .25, null, null, w.Close); } else w.Close(); }
+    }
+}

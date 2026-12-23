@@ -35,8 +35,8 @@ public partial class Player
         {
             Content = name,
             Style = (Style)FindResource(typeof(Button)),
-            Background = Brush(selected ? "#FFBC99" : "#312B3D"),
-            Foreground = Brush(selected ? "#261626" : "#F3E8FD"),
+            Background = Brush(selected ? "#FFFFFF" : "#1CFFFFFF"),
+            Foreground = Brush(selected ? "#0B0A0D" : "#F4F4F5"),
             Padding = new Thickness(12, 9, 12, 9),
             Margin = new Thickness(3)
         };
@@ -45,27 +45,34 @@ public partial class Player
     void RefreshStudio()
     {
         if (page == null) return;
-        UpdateHero(); page.Children.Clear();
-        for (int j = 0; j < nav.Length; j++)
-        {
-            nav[j].Background = j == tab ? Brush("#43FFFFFF") : Brushes.Transparent;
-            nav[j].Foreground = Brushes.White;
-        }
-        pop.Visibility = tab < 0 ? Visibility.Collapsed : Visibility.Visible;
+        UpdateHero(); MarkTab();
+        ShowPanel(tab >= 0);
         if (tab < 0) return;
-        page.Children.Add(Label(tabs[tab], 19, "#FFF6FA", true));
+        page.Children.Clear();
+        var name = Label(tabs[tab], 22, "#FFFFFF", true); name.FontFamily = new FontFamily(Shape.Display); name.Margin = new Thickness(4, 2, 4, 6); page.Children.Add(name);
         void Add(FrameworkElement x) => page.Children.Add(x);
         void Section(string text)
         {
-            var heading = Label(text, 14, "#FFBF9D", true); heading.Margin = new Thickness(4, 12, 4, 6); Add(heading);
+            var heading = Label(text, 13, "#8B8B93", true); heading.Margin = new Thickness(4, 16, 4, 6); Add(heading);
         }
-        void Note(string text) { var l = Label(text, 12, "#C8BED6"); l.Margin = new Thickness(4, 5, 6, 5); Add(l); }
+        void Note(string text) { var l = Label(text, 12, "#8B8B93"); l.Margin = new Thickness(4, 5, 6, 5); Add(l); }
         void Toggle(string text, bool initial, Action<bool> set, bool rebuild = false)
         {
-            var button = Chip("", () => { set(!initial); Apply(rebuild); RefreshStudio(); });
-            button.Background = Brushes.Transparent; button.Padding = new Thickness(0, 5, 0, 5);
-            var strip = new DockPanel { Width = 294 };
-            var state = new Border { CornerRadius = new CornerRadius(15), Width = 42, Height = 23, Background = Brush(initial ? "#F22E60" : "#585361"), Child = new System.Windows.Shapes.Ellipse { Width = 17, Height = 17, Margin = new Thickness(3), Fill = Brushes.White, HorizontalAlignment = initial ? HorizontalAlignment.Right : HorizontalAlignment.Left } };
+            bool on = initial;
+            var slot = new TranslateTransform(on ? 18 : 0, 0);
+            var lit = new Border { CornerRadius = new CornerRadius(12), Background = Brush("#FFAC82"), Opacity = on ? 1 : 0 };
+            var knob = new System.Windows.Shapes.Ellipse { Width = 18, Height = 18, Margin = new Thickness(3), Fill = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left, RenderTransform = slot };
+            var state = new Grid { Width = 42, Height = 24, VerticalAlignment = VerticalAlignment.Center };
+            state.Children.Add(new Border { CornerRadius = new CornerRadius(12), Background = Brush("#38FFFFFF") }); state.Children.Add(lit); state.Children.Add(knob);
+            var button = Chip("", () =>
+            {
+                on = !on; set(on);
+                slot.To(TranslateTransform.XProperty, on ? 18 : 0, .34, null, Glide.Pop); lit.To(UIElement.OpacityProperty, on ? 1 : 0, .22);
+                Apply(rebuild);
+            });
+            button.Background = Brushes.Transparent; button.Padding = new Thickness(6, 7, 6, 7); button.Margin = new Thickness(-2, 1, 0, 1);
+            System.Windows.Automation.AutomationProperties.SetName(button, text);
+            var strip = new DockPanel { Width = 300 };
             DockPanel.SetDock(state, Dock.Right); strip.Children.Add(state); var caption = Label(text, 14); caption.Margin = new Thickness(0, 0, 9, 0); strip.Children.Add(caption); button.Content = strip;
             Add(button);
         }
@@ -73,17 +80,17 @@ public partial class Player
         {
             var row = new DockPanel { Margin = new Thickness(4, 9, 5, 9) };
             var label = Label(name, 13); label.Width = 96; DockPanel.SetDock(label, Dock.Left); row.Children.Add(label);
-            var number = Label(value.ToString("0.#") + unit, 13, "#FFCCAE", true); number.Width = 51; number.TextAlignment = TextAlignment.Right; DockPanel.SetDock(number, Dock.Right); row.Children.Add(number);
-            var slider = new Slider { Minimum = min, Maximum = max, Value = value, TickFrequency = step, IsSnapToTickEnabled = true, SmallChange = step, LargeChange = step * 5, VerticalAlignment = VerticalAlignment.Center };
+            var number = Label(value.ToString("0.#") + unit, 13, "#FFFFFF", true); number.Width = 51; number.TextAlignment = TextAlignment.Right; DockPanel.SetDock(number, Dock.Right); row.Children.Add(number);
+            var slider = new Slider { Style = (Style)FindResource("Slide"), Minimum = min, Maximum = max, Value = value, TickFrequency = step, IsSnapToTickEnabled = true, SmallChange = step, LargeChange = step * 5, VerticalAlignment = VerticalAlignment.Center };
             slider.ValueChanged += (_, _) => { double v = Math.Round(slider.Value, 1); number.Text = v.ToString("0.#") + unit; set(v); Apply(rebuild); };
             row.Children.Add(slider); Add(row);
         }
-        void Choices(string[] names, int current, Action<int> set)
+        void Choices(string[] names, int current, Action<int> set, string[]? faces = null)
         {
             var grid = new UniformGrid { Columns = 3 };
             for (int i = 0; i < names.Length; i++)
             {
-                int n = i; var item = Chip(names[i], () => { set(n); Apply(); RefreshStudio(); }, n == current); item.Padding = new Thickness(3, 8, 3, 8); grid.Children.Add(item);
+                int n = i; var item = Chip(names[i], () => { set(n); Apply(); RefreshStudio(); }, n == current); item.Padding = new Thickness(3, 10, 3, 10); if (faces != null) { item.FontFamily = new FontFamily(faces[i] == "Segoe UI" ? Shape.Display : faces[i]); item.FontSize = 15; } grid.Children.Add(item);
             }
             Add(grid);
         }
@@ -101,8 +108,8 @@ public partial class Player
         {
             Section("Typography");
             string[] names = ["Segoe UI", "Arial Rounded MT", "Century Gothic", "Georgia", "Bodoni MT", "Consolas"];
-            Choices(["Sans", "Rounded", "Geometric", "Serif", "Display", "Mono"], Array.IndexOf(names, prefs.Font), n => prefs.Font = names[n]);
-            var font = new ComboBox { ItemsSource = Fonts.SystemFontFamilies.Select(f => f.Source).Append(prefs.Font).Distinct().Order().ToArray(), SelectedItem = prefs.Font, Padding = new Thickness(9, 6, 9, 6), Margin = new Thickness(3, 6, 3, 2), FontSize = 14, MaxDropDownHeight = 250 };
+            Choices(["Sans", "Rounded", "Geometric", "Serif", "Display", "Mono"], Array.IndexOf(names, prefs.Font), n => prefs.Font = names[n], names);
+            var font = new ComboBox { Style = (Style)FindResource("Pick"), ItemsSource = Fonts.SystemFontFamilies.Select(f => f.Source).Append(prefs.Font).Distinct().Order().ToArray(), SelectedItem = prefs.Font, Margin = new Thickness(3, 6, 3, 8), FontSize = 14, MaxDropDownHeight = 250 };
             font.SelectionChanged += (_, _) => { if (font.SelectedItem is string value) { prefs.Font = value; Apply(); } };
             Add(font);
 
@@ -116,8 +123,8 @@ public partial class Player
             void Swatch(string text, string code, Action<string> set)
             {
                 var line = new DockPanel { Margin = new Thickness(4, 4, 4, 4) };
-                var box = new TextBox { Text = code, Width = 98, Foreground = Brushes.White, Background = Brush("#302C3D"), BorderThickness = new Thickness(0), Padding = new Thickness(9, 7, 9, 7), MaxLength = 7, VerticalContentAlignment = VerticalAlignment.Center };
-                DockPanel.SetDock(box, Dock.Right); line.Children.Add(box);
+                var box = new TextBox { Text = code, Width = 98, Foreground = Brushes.White, Background = Brush("#1CFFFFFF"), CaretBrush = Brushes.White, BorderThickness = new Thickness(0), Padding = new Thickness(9, 7, 9, 7), MaxLength = 7, VerticalContentAlignment = VerticalAlignment.Center };
+                box.Background = Brushes.Transparent; var field = new Border { Child = box, Background = Brush("#1CFFFFFF"), CornerRadius = new CornerRadius(14), Padding = new Thickness(5, 2, 0, 2) }; DockPanel.SetDock(field, Dock.Right); line.Children.Add(field);
                 var chip = Chip(" ", () =>
                 {
                     using var dialog = new Forms.ColorDialog { FullOpen = true, Color = System.Drawing.ColorTranslator.FromHtml(code) };
@@ -162,6 +169,24 @@ public partial class Player
 
             Toggle("Hide lyrics while paused", prefs.HidePaused, b => prefs.HidePaused = b);
             Note("Minimize Luma to leave only the overlay.");
+            Section("Wallpaper");
+            Toggle("Play lyrics behind the desktop icons", prefs.Wallpaper, b => prefs.Wallpaper = b, true);
+            Note("Backdrop for the wallpaper and lock screen");
+            Choices(["Style", "Album art", "Picture"], prefs.Backdrop, n =>
+            {
+                if (n == 2)
+                {
+                    var file = new Microsoft.Win32.OpenFileDialog { Filter = "Pictures|*.jpg;*.jpeg;*.png;*.bmp" };
+                    if (file.ShowDialog(studio) == true) prefs.Picture = file.FileName; else if (prefs.Picture == "") return;
+                }
+                prefs.Backdrop = n;
+            });
+            Section("Lyric lock screen");
+            Add(Chip("Start now", ShowCurtain));
+            Toggle("Lock Windows when I come back", prefs.LockAfter, b => prefs.LockAfter = b);
+            Toggle("Start when idle with music playing", prefs.IdleStart, b => prefs.IdleStart = b);
+            Range("Idle time", prefs.IdleMinutes, 1, 60, 1, " min", v => prefs.IdleMinutes = v);
+            Note("A full-screen clock and lyrics view. Your PC is not locked while it is showing. With the switch on, the first key or mouse movement locks Windows.");
 
         }
         else
@@ -193,11 +218,44 @@ public partial class Player
     {
         public IntPtr Handle => new System.Windows.Interop.WindowInteropHelper(window).Handle;
     }
+    /// <summary>Writes a strip of frames per style, so timing can be checked without a screen recording. Reports the time spent building a frame.</summary>
+    void MotionTest(string[] only)
+    {
+        double[] times = [7.6, 8.03, 8.12, 8.3, 8.75, 8.85, 8.95, 9.2, 10.2, 11.9, 12.15, 12.6];
+        var log = new System.Text.StringBuilder();
+        foreach (var style in Styles.Where(x => only.Length == 0 || only.Contains(x)))
+        {
+            prefs.Style = style;
+            var view = new LyricView { Host = this, Sample = true, Width = 900, Height = 300, ClipToBounds = true };
+            var size = new Size(900, 300); view.Measure(size); view.Arrange(new Rect(size));
+            var strip = new DrawingVisual();
+            using (var dc = strip.RenderOpen())
+            {
+                dc.DrawRectangle(Brush("#120E18"), null, new Rect(0, 0, 1812, 1230));
+                for (int i = 0; i < times.Length; i++)
+                {
+                    frozen = times[i]; view.InvalidateVisual(); view.UpdateLayout();
+                    var shot = new RenderTargetBitmap(900, 300, 96, 96, PixelFormats.Pbgra32); shot.Render(view);
+                    var at = new Rect(i % 3 * 604, i / 3 * 206, 600, 200);
+                    dc.DrawRectangle(Brush("#0A080D"), null, at); dc.DrawImage(shot, at);
+                    dc.DrawText(new FormattedText(times[i].ToString("0.00"), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Consolas"), 11, Brushes.Gray, 1), at.TopLeft + new Vector(4, 3));
+                }
+            }
+            var watch = System.Diagnostics.Stopwatch.StartNew(); double worst = 0; const int frames = 240;
+            for (int i = 0; i < frames; i++) { double from = watch.Elapsed.TotalMilliseconds; frozen = 4 + i / 60.0; view.InvalidateVisual(); view.UpdateLayout(); worst = Math.Max(worst, watch.Elapsed.TotalMilliseconds - from); }
+            log.AppendLine($"{style,-18} {watch.Elapsed.TotalMilliseconds / frames,6:0.00} ms average {worst,7:0.00} ms worst");
+            var bmp = new RenderTargetBitmap(1812, 824, 96, 96, PixelFormats.Pbgra32); bmp.Render(strip);
+            var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bmp));
+            using var file = File.Create("Motion " + style + ".png"); png.Save(file);
+        }
+        File.WriteAllText("motion.log", log.ToString()); frozen = null; Close();
+    }
     void GalleryTest()
     {
-        Show(); timer.Stop(); Options(this, new RoutedEventArgs());
+        Glide.On = false; Show(); timer.Stop(); Options(this, new RoutedEventArgs());
         void Snapshot(string name)
         {
+            frozen = 10.6; headline.Finish();
             var root = (FrameworkElement)studio!.Content; studio.UpdateLayout(); sample!.InvalidateVisual(); studio.UpdateLayout();
             var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
             bmp.Render(root);

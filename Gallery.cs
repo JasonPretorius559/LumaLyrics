@@ -13,26 +13,26 @@ namespace Luma;
 public partial class Player
 {
     static readonly string[] Captions ={
-        "Three lines of lyrics with a warm accent on the current word.",
-        "A single line with a progress bar that follows your voice.",
-        "Soft, rising lines marked by a ribbon of colour.",
-        "Follow the conversation in alternating chat bubbles.",
-        "A changing symbol sits above the line as each word lights up.",
-        "Step through the words with a bold, tilted lens.",
-        "A magnified word with a little illustration alongside it.",
-        "Watch each line appear at a blinking cursor.",
-        "A typewriter with a changing symbol at the end of the line.",
-        "One word at a time, set in oversized capitals.",
-        "Big, rhythmic type with an illustrated accent.",
-        "The current word takes centre stage between its neighbours.",
-        "Three rolling windows reveal a phrase at a time.",
-        "Read ahead as the whole verse rises through the centre.",
-        "Lines drift sideways at different speeds as you sing.",
-        "Follow a branching path that lights up with the song.",
-        "Connect the stars one word at a time.",
-        "Each word adds a spoke to a web of light.",
-        "Move your pointer through a spinning disc of light.",
-        "A bloom of moving particles that responds to your pointer."
+        "Lines glide up the screen and fill with colour as they are sung.",
+        "One big line, swept from left to right in time with the voice.",
+        "Words come into focus where they stand, like a lens finding them.",
+        "A chat thread. Bubbles grow as the words are typed in.",
+        "Short phrases spring through the centre with a symbol above.",
+        "A tight stack of words, bulging through a real lens.",
+        "Fisheye, with a symbol beside every word that has one.",
+        "The lyric typed out as code under a blinking red cursor.",
+        "Codestyle, with a symbol for the words that have one.",
+        "One word at a time, landing hard in heavy capitals.",
+        "Flashbang, with a symbol above the words that have one.",
+        "A strip of words sliding sideways through the lens.",
+        "Three reels. Each word drops in and rolls the last one out.",
+        "The verse climbs through the centre so you can read ahead.",
+        "A rising wall of type. Each word pops in letter by letter.",
+        "A line draws itself, and every word lights a node on it.",
+        "Each line traced star by star.",
+        "Every word spins another strand of the web.",
+        "A slow record whose dots snap into the words. Move your pointer through it.",
+        "A swaying rose. Its petals snap into the words and part around your pointer."
     };
     static readonly string[][] Skies = [
         ["200B32","541356","CA306C","FF985F"],
@@ -42,17 +42,26 @@ public partial class Player
         ["070D20","1C2048","634895","DDA3CF"],
         ["120922","5E145D","D32F68","FF9A56"]
     ];
-    readonly Dictionary<(int, bool), ImageBrush> skies = new();
+    readonly Dictionary<int, ImageBrush> smallSkies = new();
+    // Two large backdrops are enough for a crossfade. Repainting them keeps graphics memory level however many styles are tried.
+    readonly (int Sky, WriteableBitmap? Bitmap, ImageBrush? Brush)[] largeSkies = [(-1, null, null), (-1, null, null)];
+    int newestSky;
     ImageBrush Sky(int index, bool small = false)
     {
         int n = index % Skies.Length;
-        if (skies.TryGetValue((n, small), out var cached)) return cached;
+        if (small) { if (smallSkies.TryGetValue(n, out var cached)) return cached; }
+        else
+        {
+            int held = Array.FindIndex(largeSkies, x => x.Sky == n);
+            if (held >= 0) { newestSky = held; return largeSkies[held].Brush!; }
+        }
         int w = small ? 360 : 1440, h = small ? 215 : 690;
         var stops = Skies[n].Select(x => System.Convert.ToInt32(x, 16)).ToArray();
         var pixels = new int[w * h];
-        var rnd = new Random(401);
-        for (int y = 0; y < h; y++)
+        System.Threading.Tasks.Parallel.For(0, h, y =>
         {
+            uint seed = (uint)(y + 1) * 2654435769; seed = (seed ^ seed >> 15) * 2246822519; seed = (seed ^ seed >> 13) * 3266489917;
+            var rnd = new Random((int)((seed ^ seed >> 16) & 0x7FFFFFFF)); // neighbouring seeds would streak the grain
             double v = (double)y / h;
             double lum = small ? .77 : 1 - Math.Pow(Math.Clamp((v - .36) / .63, 0, 1), 1.32);
             for (int x = 0; x < w; x++)
@@ -69,20 +78,29 @@ public partial class Player
                 }
                 pixels[y * w + x] = Channel(16) << 16 | Channel(8) << 8 | Channel(0);
             }
+        });
+        if (!small)
+        {
+            newestSky = 1 - newestSky; ref var slot = ref largeSkies[newestSky];
+            if (slot.Bitmap == null) { slot.Bitmap = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgr32, null); slot.Brush = new ImageBrush(slot.Bitmap) { Stretch = Stretch.Fill }; }
+            slot.Bitmap.WritePixels(new Int32Rect(0, 0, w, h), pixels, w * 4, 0); slot.Sky = n;
+            return slot.Brush!;
         }
         var bitmap = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, pixels, w * 4);
         bitmap.Freeze(); var brush = new ImageBrush(bitmap) { Stretch = Stretch.Fill }; brush.Freeze();
-        skies[(n, small)] = brush; return brush;
+        smallSkies[n] = brush; return brush;
     }
     Border pop = null!, hero = null!;
     Grid stageArea = null!;
-    TextBlock headline = null!, category = null!, blurb = null!, sourceInfo = null!;
+    Headline headline = null!; Border backdrop = null!, mark = null!; TranslateTransform stageShift = null!, markShift = null!, popShift = null!; bool panelOpen; int shownIndex;
+    TextBlock category = null!, blurb = null!, sourceInfo = null!;
     Button pinButton = null!, findButton = null!, playerButton = null!;
     UniformGrid cards = null!;
     ScrollViewer gallery = null!;
     StackPanel dots = null!;
     readonly List<Border> tileFrames = [];
     readonly List<Border> badges = [];
+    LyricView? hovered;
     bool returnToPlayer;
     string currentHero = "";
     int activeIndex => Math.Max(0, Array.IndexOf(Styles, prefs.Style));
@@ -103,17 +121,41 @@ public partial class Player
     {
         Child = child,
         CornerRadius = new CornerRadius(radius),
-        Background = Brush("#AE15111D"),
-        BorderBrush = Brush("#32FFFFFF"),
+        Background = Brush("#99100E14"),
+        BorderBrush = Brush("#24FFFFFF"),
         BorderThickness = new Thickness(1),
         Padding = new Thickness(3)
     };
     void Pick(int index)
     {
         prefs.Style = Styles[(index + Styles.Length) % Styles.Length];
-        Apply(true); UpdateHero(); gallery.ScrollToTop();
+        Apply(true); UpdateHero(); Rise();
     }
-    void Tab(int n) { tab = tab == n ? -1 : n; RefreshStudio(); scroll?.ScrollToTop(); gallery.ScrollToTop(); }
+    void Rise() { if (gallery.VerticalOffset > 0) gallery.To(Glide.OffsetProperty, 0, .6, gallery.VerticalOffset); }
+    void Tab(int n)
+    {
+        bool swap = panelOpen && tab != n;
+        tab = tab == n ? -1 : n; RefreshStudio(); scroll?.ScrollToTop(); Rise();
+        if (swap && page != null) page.To(OpacityProperty, 1, .3, 0);
+    }
+    /// <summary>The highlight slides between tabs instead of jumping.</summary>
+    void MarkTab()
+    {
+        if (tab < 0 || nav.Length == 0) { mark.To(OpacityProperty, 0, .2); return; }
+        var target = nav[tab]; target.UpdateLayout();
+        double x = target.TranslatePoint(new Point(), (UIElement)mark.Parent).X; bool hidden = mark.Opacity < .05;
+        markShift.To(TranslateTransform.XProperty, x, hidden ? 0 : .42); mark.To(WidthProperty, target.ActualWidth, hidden ? 0 : .42); mark.To(OpacityProperty, 1, .2);
+    }
+    void ShowPanel(bool open)
+    {
+        if (open == panelOpen) return;
+        panelOpen = open;
+        if (open) pop.Visibility = Visibility.Visible;
+        var scale = (ScaleTransform)((TransformGroup)pop.RenderTransform).Children[0];
+        foreach (var axis in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) scale.To(axis, open ? 1 : .94, open ? .4 : .18, open ? .9 : null, open ? Glide.Pop : null);
+        popShift.To(TranslateTransform.YProperty, open ? 0 : -8, open ? .4 : .18, open ? -14 : null);
+        pop.To(OpacityProperty, open ? 1 : 0, open ? .22 : .16, open ? 0 : null, null, () => { if (!panelOpen) pop.Visibility = Visibility.Collapsed; });
+    }
     void UpdateHero()
     {
         if (studio == null) return;
@@ -126,16 +168,24 @@ public partial class Player
         pinButton.ToolTip = prefs.Pinned.Contains(prefs.Style) ? "Unpin from tray" : "Pin to tray";
         if (currentHero != prefs.Style)
         {
-            currentHero = prefs.Style;
-            hero.Background = Sky(ix);
+            bool first = currentHero == ""; int way = Math.Sign(ix - shownIndex); if (Math.Abs(ix - shownIndex) == Styles.Length - 1) way = -way;
+            currentHero = prefs.Style; shownIndex = ix;
+            backdrop.Background = hero.Background; hero.Background = Sky(ix);
+            if (!first)
+            {
+                backdrop.To(OpacityProperty, 0, .7, 1);
+                stageShift.To(TranslateTransform.XProperty, 0, .6, way * 70); sample!.To(OpacityProperty, 1, .4, 0);
+                blurb.To(OpacityProperty, 1, .5, 0); category.To(OpacityProperty, 1, .4, 0);
+            }
             headline.Text = prefs.Style;
             category.Text = ix switch { < 5 => "Lyric lines", < 13 => "Kinetic type", < 18 => "Motion scenes", _ => "Interactive" };
             blurb.Text = Captions[ix];
             for (int j = 0; j < Styles.Length; j++)
             {
-                tileFrames[j].BorderBrush = ix == j ? Brushes.White : Brush("#25FFFFFF");
-                badges[j].Visibility = ix == j ? Visibility.Visible : Visibility.Collapsed;
-                ((Button)dots.Children[j]).Opacity = ix == j ? 1 : .33;
+                tileFrames[j].BorderBrush = ix == j ? Brushes.White : Brush("#1FFFFFFF");
+                badges[j].To(OpacityProperty, ix == j ? 1 : 0, .25);
+                var dot = (Border)((Button)dots.Children[j]).Content;
+                dot.To(WidthProperty, ix == j ? 22 : 7, .4); dot.To(OpacityProperty, ix == j ? 1 : .33, .3);
             }
         }
         sample?.InvalidateVisual();
@@ -152,7 +202,7 @@ public partial class Player
     void Options(object s, RoutedEventArgs e)
     {
         if (studio != null) { if (studio.WindowState == WindowState.Minimized) studio.WindowState = WindowState.Normal; studio.Activate(); return; }
-        tab = -1; currentHero = ""; returnToPlayer = false;
+        tab = -1; currentHero = ""; returnToPlayer = false; panelOpen = false; hovered = null;
         var bounds = SystemParameters.WorkArea;
         studio = new Window
         {
@@ -164,20 +214,22 @@ public partial class Player
             Background = Brushes.Black,
             Foreground = Brushes.White,
             WindowStyle = WindowStyle.None,
-            FontFamily = new FontFamily("Segoe UI"),
+            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
             ResizeMode = ResizeMode.CanResize
         };
         WindowChrome.SetWindowChrome(studio, new WindowChrome { CaptionHeight = 0, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(0) });
+        int round = 2; DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(studio).EnsureHandle(), 33, ref round, sizeof(int));
         var root = new Grid { Background = Brushes.Black, ClipToBounds = true }; studio.Content = root;
         var body = new StackPanel();
         gallery = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false };
-        root.Children.Add(gallery);
+        root.Children.Add(gallery); Glide.Smooth(gallery);
         var heroGrid = new Grid();
+        backdrop = new Border { Opacity = 0, IsHitTestVisible = false }; heroGrid.Children.Add(backdrop);
         hero = new Border { Child = heroGrid, Height = 630 };
         body.Children.Add(hero);
         stageArea = new Grid();
-        sample = new LyricView { Host = this, Sample = true, Margin = new Thickness(76, 10, 76, 10), ClipToBounds = true };
+        sample = new LyricView { Host = this, Sample = true, Margin = new Thickness(76, 10, 76, 10), RenderTransform = stageShift = new TranslateTransform() };
         stageArea.Children.Add(sample);
         foreach (int sign in new[] { -1, 1 })
         {
@@ -188,9 +240,9 @@ public partial class Player
         }
         heroGrid.Children.Add(stageArea);
         var info = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(48, 0, 0, 42) };
-        category = Label("", 14, "#DFD3EA");
-        headline = Label("", 43, "#FFFFFF", true); headline.FontFamily = new FontFamily("Georgia"); headline.Margin = new Thickness(0, 0, 0, 4);
-        blurb = Label("", 15, "#FAF4FE");
+        category = Label("", 13, "#C9C5CE", true);
+        headline = new Headline { Margin = new Thickness(-3, 0, 0, 2), HorizontalAlignment = HorizontalAlignment.Left };
+        blurb = Label("", 15, "#D4D4D8");
         info.Children.Add(category); info.Children.Add(headline); info.Children.Add(blurb);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-2, 15, 0, 0) };
         var open = Ghost("Floating player", () => { returnToPlayer = true; studio?.Close(); });
@@ -201,14 +253,14 @@ public partial class Player
             if (!prefs.Pinned.Remove(prefs.Style)) prefs.Pinned.Add(prefs.Style); Apply(true); UpdateHero();
         });
         actions.Children.Add(Glass(pinButton));
-        playerButton = Ghost("Preview", () => { PreviewSong(this, new RoutedEventArgs()); UpdateSource(); }); actions.Children.Add(playerButton);
+        actions.Children[1].SetValue(MarginProperty, new Thickness(8, 0, 6, 0)); playerButton = Ghost("Preview", () => { PreviewSong(this, new RoutedEventArgs()); UpdateSource(); }); actions.Children.Add(playerButton);
         info.Children.Add(actions); heroGrid.Children.Add(info);
         dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 13) };
         heroGrid.Children.Add(dots);
         var library = new StackPanel { Margin = new Thickness(32, 0, 32, 40) }; body.Children.Add(library);
         var row = new DockPanel { Margin = new Thickness(10, 19, 10, 13) };
-        var all = Label("All styles", 24, "#FFFFFF", true); DockPanel.SetDock(all, Dock.Left); row.Children.Add(all);
-        sourceInfo = Label("", 13, "#CDC2D6"); saveNotice = sourceInfo; sourceInfo.TextAlignment = TextAlignment.Right; sourceInfo.TextTrimming = TextTrimming.CharacterEllipsis; sourceInfo.TextWrapping = TextWrapping.NoWrap; sourceInfo.Margin = new Thickness(20, 0, 0, 0);
+        var all = Label("All styles", 26, "#FFFFFF", true); all.FontFamily = new FontFamily(Shape.Display); DockPanel.SetDock(all, Dock.Left); row.Children.Add(all);
+        sourceInfo = Label("", 13, "#8B8B93"); saveNotice = sourceInfo; sourceInfo.TextAlignment = TextAlignment.Right; sourceInfo.TextTrimming = TextTrimming.CharacterEllipsis; sourceInfo.TextWrapping = TextWrapping.NoWrap; sourceInfo.Margin = new Thickness(20, 0, 0, 0);
         row.Children.Add(sourceInfo); library.Children.Add(row);
         cards = new UniformGrid { Columns = 5 }; library.Children.Add(cards);
         tileFrames.Clear(); badges.Clear();
@@ -216,28 +268,37 @@ public partial class Player
         {
             int n = i;
             var dot = Ghost("", () => Pick(n)); dot.Padding = new Thickness(4, 7, 4, 7); dot.Margin = new Thickness(1, 0, 1, 0);
-            dot.Content = new System.Windows.Shapes.Ellipse { Width = 7, Height = 7, Fill = Brushes.White }; dot.ToolTip = Styles[n]; dots.Children.Add(dot);
+            dot.Content = new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(3.5), Background = Brushes.White, Opacity = .33 }; dot.ToolTip = Styles[n]; dots.Children.Add(dot);
             var tile = new StackPanel { Margin = new Thickness(9, 6, 9, 13), Cursor = Cursors.Hand, Background = Brushes.Transparent };
             var artboard = new Grid { Height = 156, ClipToBounds = true };
             var thumb = new LyricView { Host = this, Tile = Styles[n], Margin = new Thickness(13, 19, 13, 15), ClipToBounds = true };
             artboard.Children.Add(thumb);
-            var badge = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(16), Padding = new Thickness(10, 4, 10, 4), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8), Child = Label("✓  Selected", 11, "#170E1B", true) };
+            var badge = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(16), Padding = new Thickness(10, 4, 10, 4), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8), Opacity = 0, Child = Label("✓  Selected", 11, "#0B0A0D", true) };
             artboard.Children.Add(badge); badges.Add(badge);
-            var frame = new Border { Background = Sky(n, true), CornerRadius = new CornerRadius(20), Child = artboard, BorderThickness = new Thickness(2) };
+            var frame = new Border { Background = Sky(n, true), CornerRadius = new CornerRadius(20), Child = artboard, BorderThickness = new Thickness(1.5), RenderTransformOrigin = new Point(.5, .5), RenderTransform = new ScaleTransform() };
             tileFrames.Add(frame); tile.Children.Add(frame);
-            var name = Label(Styles[n], 15, "#FCF7FF", true); name.Margin = new Thickness(4, 8, 0, 0); tile.Children.Add(name);
+            var name = Label(Styles[n], 15, "#FFFFFF", true); name.Margin = new Thickness(4, 8, 0, 0); tile.Children.Add(name);
             tile.MouseLeftButtonUp += (_, _) => Pick(n);
-            tile.MouseEnter += (_, _) => frame.Opacity = .82; tile.MouseLeave += (_, _) => frame.Opacity = 1;
+            void Hover(bool on)
+            {
+                // The card under the pointer plays; the rest hold a still frame.
+                if (on) { if (hovered != null) { hovered.Live = false; hovered.InvalidateVisual(); } hovered = thumb; } else if (hovered == thumb) hovered = null;
+                thumb.Live = on; thumb.InvalidateVisual();
+                foreach (var axis in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) ((ScaleTransform)frame.RenderTransform).To(axis, on ? 1.035 : 1, .35, null, on ? Glide.Pop : null);
+            }
+            tile.MouseEnter += (_, _) => Hover(true); tile.MouseLeave += (_, _) => Hover(false);
             cards.Children.Add(tile);
         }
         var top = new Grid { Height = 66, VerticalAlignment = VerticalAlignment.Top, Background = Brushes.Transparent, Margin = new Thickness(10, 0, 10, 0) };
         root.Children.Add(top);
         top.MouseLeftButtonDown += (_, evt) => { if (evt.ClickCount == 2) MaximizeStudio(); else if (evt.LeftButton == MouseButtonState.Pressed) studio?.DragMove(); };
-        var brand = Label("Luma", 21, "#FFFFFF", true); brand.Margin = new Thickness(14, 0, 0, 0); brand.HorizontalAlignment = HorizontalAlignment.Left; top.Children.Add(brand);
+        var brand = Label("Luma", 21, "#FFFFFF", true); brand.FontWeight = FontWeights.Bold; brand.FontFamily = new FontFamily(Shape.Display); brand.Margin = new Thickness(14, 0, 0, 0); brand.HorizontalAlignment = HorizontalAlignment.Left; top.Children.Add(brand);
         var strip = new StackPanel { Orientation = Orientation.Horizontal };
         nav = tabs.Select((name, i) => Ghost(name, () => Tab(i))).ToArray();
         foreach (var b in nav) strip.Children.Add(b);
-        var pill = Glass(strip); pill.VerticalAlignment = VerticalAlignment.Center; pill.HorizontalAlignment = HorizontalAlignment.Center; top.Children.Add(pill);
+        mark = new Border { Background = Brush("#30FFFFFF"), CornerRadius = new CornerRadius(17), HorizontalAlignment = HorizontalAlignment.Left, Width = 0, Opacity = 0, RenderTransform = markShift = new TranslateTransform() };
+        var bar = new Grid(); bar.Children.Add(mark); bar.Children.Add(strip);
+        var pill = Glass(bar); pill.VerticalAlignment = VerticalAlignment.Center; pill.HorizontalAlignment = HorizontalAlignment.Center; top.Children.Add(pill);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         var files = new StackPanel { Orientation = Orientation.Horizontal };
         findButton = Ghost("Find lyrics", () => { Online(this, new RoutedEventArgs()); UpdateSource(); }); files.Children.Add(findButton);
@@ -249,11 +310,13 @@ public partial class Player
         top.Children.Add(right);
         page = new StackPanel { Margin = new Thickness(3, 4, 4, 5) };
         scroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        pop = Glass(scroll, 26); pop.Width = 356; pop.Margin = new Thickness(0, 68, 21, 22); pop.Padding = new Thickness(19, 14, 12, 16);
+        scroll.Resources[typeof(ScrollBar)] = FindResource("Bar"); Glide.Smooth(scroll);
+        pop = Glass(scroll, 26); pop.Visibility = Visibility.Collapsed; pop.RenderTransformOrigin = new Point(.8, 0);
+        popShift = new TranslateTransform(); pop.RenderTransform = new TransformGroup { Children = { new ScaleTransform(), popShift } }; pop.Width = 356; pop.Margin = new Thickness(0, 68, 21, 22); pop.Padding = new Thickness(19, 14, 12, 16);
         pop.VerticalAlignment = VerticalAlignment.Top; pop.HorizontalAlignment = HorizontalAlignment.Right;
-        pop.Background = Brush("#E1201823"); root.Children.Add(pop);
+        pop.Background = Brush("#F0141218"); root.Children.Add(pop);
         heroGrid.MouseLeftButtonDown += (_, evt) => { if (tab >= 0) Tab(tab); };
-        gallery.ScrollChanged += (_, ev) => { if (ev.VerticalChange != 0) top.Background = gallery.VerticalOffset > 40 ? Brush("#EB09070D") : Brushes.Transparent; };
+        gallery.ScrollChanged += (_, ev) => { if (ev.VerticalChange != 0) top.Background = gallery.VerticalOffset > 40 ? Brush("#EB000000") : Brushes.Transparent; };
         studio.SizeChanged += (_, _) =>
         {
             if (studio == null) return;
@@ -277,6 +340,7 @@ public partial class Player
         RefreshStudio(); UpdateSource();
         Hide(); studio.Show(); studio.Activate();
     }
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
     void MaximizeStudio()
     {
         if (studio != null) studio.WindowState = studio.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;

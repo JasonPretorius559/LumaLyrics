@@ -120,6 +120,7 @@ public partial class Player
                 catch (Exception) { status[i] = "unavailable"; }
                 if (id != version || source.IsCancellationRequested) return;
             }
+            cues = [];
             message = status.All(x => x == "TLS failed") ? "Secure connections failed" : "No synced lyrics available";
             detail = $"LRCLIB: {status[0]}  ·  NetEase: {status[1]}  ·  Open LRC";
         }

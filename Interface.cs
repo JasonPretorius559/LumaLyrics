@@ -18,7 +18,7 @@ public partial class Player
         Cover.Background = null;
         try
         {
-            if (props.Thumbnail == null) return;
+            if (props.Thumbnail == null) { coverScene = null; RefreshBackdrops(); return; }
             using var stream = await props.Thumbnail.OpenReadAsync();
             if (props.Title != title || props.Artist != artist || clock.IsRunning || stream.Size > 12000000) return;
             using var input = stream.AsStreamForRead();
@@ -30,6 +30,7 @@ public partial class Player
             bitmap.EndInit();
             bitmap.Freeze();
             art = Palette(bitmap); Cover.Background = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
+            coverScene = Diffuse(bitmap); RefreshBackdrops();
         }
         catch (Exception) { /* Keep the waveform when a player has no readable artwork. */ }
     }
@@ -82,7 +83,7 @@ public partial class Player
         }
         Elapsed.Text = TimeLabel(seconds);
         Total.Text = duration > 0 ? TimeLabel(duration) : "–:––";
-        Progress.Width = duration > 0 ? Math.Clamp(seconds / duration, 0, 1) * Rail.ActualWidth : 0;
+        if (!drawing) Progress.Width = duration > 0 ? Math.Clamp(seconds / duration, 0, 1) * Rail.ActualWidth : 0;
         Demo.Visibility = clock.IsRunning ? Visibility.Collapsed : Visibility.Visible;
         Net.Content = clock.IsRunning ? "Back to live" : online ? "Online  ·  On" : "Find lyrics";
         Net.ToolTip = clock.IsRunning ? "Follow your player" : online ? "Turn off automatic lyric lookup" : "Enable automatic lyric lookup";
