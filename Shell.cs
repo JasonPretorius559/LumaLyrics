@@ -408,6 +408,7 @@ public partial class Player
         Entry(over, "Floating player", "A small window that stays on top", Quiet("Open", () => { returnToPlayer = true; studio?.Close(); }), "\uE8A7", "#C2502E");
         var shut = Group(null, "The lyric lock screen is a view, not a lock. With the last switch on, the first key or mouse movement locks Windows."); Entry(shut, "Lyric lock screen", "A clock and your lyrics, full screen", Quiet("Start now", ShowCurtain), "\uE72E", "#3C3C43");
         SwitchRow(shut, "Start when I’m away and music is playing", null, prefs.IdleStart, x => { prefs.IdleStart = x; Soon(); }); if (prefs.IdleStart) DialRow(shut, "Wait", prefs.IdleMinutes, 1, 60, 1, " min", v => prefs.IdleMinutes = v);
+        SwitchRow(shut, "Open it with Ctrl+Alt+L", prefs.LockKey && !keyHeld ? "Another app or your keyboard layout already uses these keys" : null, prefs.LockKey, x => { prefs.LockKey = x; ListenForKeys(); Soon(); });
         SwitchRow(shut, "Lock Windows when I come back", null, prefs.LockAfter, x => prefs.LockAfter = x);
         var when = Group(); SwitchRow(when, "Show lyrics", null, prefs.Show, x => prefs.Show = x, null, "", true); SwitchRow(when, "Hide lyrics while paused", null, prefs.HidePaused, x => prefs.HidePaused = x); SwitchRow(when, "Keep the screen awake with music", null, prefs.Awake, x => prefs.Awake = x);
         LinkRow(Group(null, "Takes the wallpaper and overlay off and shows your own desktop again."), "Reset desktop", ResetDesktop);

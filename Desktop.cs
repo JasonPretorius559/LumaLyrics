@@ -49,6 +49,7 @@ public partial class Player
         public bool IdleStart { get; set; }
         public double IdleMinutes { get; set; } = 5;
         public bool LockAfter { get; set; } = true;
+        public bool LockKey { get; set; } = true;
         public int Align { get; set; }
         public double Size { get; set; } = 34;
         public double Opacity { get; set; } = 100;
@@ -144,6 +145,7 @@ public partial class Player
         timer.Tick += (_, _) => { Tune(); WatchWalls(); WatchCurtain(); Pace(); };
         tray = new Forms.NotifyIcon { Icon = AppIcon(), Text = "Luma Lyrics", Visible = true };
         tray.MouseClick += (_, e) => { if (e.Button is Forms.MouseButtons.Left or Forms.MouseButtons.Right) TogglePanel(); };
+        ListenForKeys();
         tray.BalloonTipClicked += (_, _) => OpenLuma();
         Closing += (_, e) => { if (leaving) return; e.Cancel = true; fromGallery = false; Tuck(); };
         Application.Current.SessionEnding += (_, _) => leaving = true;
@@ -151,7 +153,7 @@ public partial class Player
         Loaded += (_, _) => Apply(true);
         Closed += (_, _) =>
         {
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged; Microsoft.Win32.SystemEvents.SessionSwitch -= SessionChanged; System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= NetworkChanged;
+            keys?.Dispose(); keys = null; Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged; Microsoft.Win32.SystemEvents.SessionSwitch -= SessionChanged; System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= NetworkChanged;
             timer.Stop(); if (drawing) CompositionTarget.Rendering -= Frame; pending?.Cancel(); SaveSettings(); exiting = true; panel?.Close(); studio?.Close();
             tray.Visible = false; tray.Dispose();
             foreach (var m in mirrors.Values.Concat(walls.Values).Concat(curtain)) m.Close();

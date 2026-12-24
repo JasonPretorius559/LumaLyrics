@@ -57,7 +57,7 @@ public partial class Player
         }
         Tile("\uE7F4", "Wallpaper", prefs.Wallpaper ? used == 1 ? "1 display" : used + " displays" : "Off", prefs.Wallpaper, () => Change(() => prefs.Wallpaper = !prefs.Wallpaper));
         Tile("\uE81E", "Overlay", prefs.Overlay ? "On" : "Off", prefs.Overlay, () => Change(() => prefs.Overlay = !prefs.Overlay));
-        Tile("\uE72E", "Lock screen", "Start now", false, () => { panel?.Close(); ShowCurtain(); });
+        Tile("\uE72E", "Lock screen", keyHeld ? "Ctrl+Alt+L" : "Start now", false, () => { panel?.Close(); ShowCurtain(); });
         Tile("\uE8D2", "Look", prefs.Style, false, () => { panel?.Close(); OpenShell(1); });
         var pins = new WrapPanel { Margin = new Thickness(-3, 5, -3, 3) };
         foreach (var name in Styles.Where(prefs.Pinned.Contains)) { bool on = name == prefs.Style; var b = Flat(name, () => Change(() => prefs.Style = name), on ? "#FFFFFF" : "#26FFFFFF", on ? "#12323C" : "#FFFFFF", 15, 30); b.FontSize = 13; b.Padding = new Thickness(12, 0, 12, 0); b.Margin = new Thickness(3); pins.Children.Add(b); }

@@ -52,7 +52,7 @@ Lyrics that are found, and files you open while their song is playing, are saved
 Both are under **Desktop** and in the panel that opens from Luma's icon beside the clock. Click a display's picture to use it or leave it out.
 
 - **Wallpaper** plays the lyrics behind your desktop icons on the displays you have chosen. Your own wallpaper is untouched and returns when you turn it off.
-- **Lyric lock screen** fills the screen with a clock, the lyrics and the current track. Start it yourself, or let it start when the PC has been idle with music playing. Windows does not let apps draw on its real lock screen, so **the PC is not locked while this is showing**. By default the first key or mouse movement locks Windows and you sign in as usual.
+- **Lyric lock screen** fills the screen with a clock, the lyrics and the current track. Press **Ctrl+Alt+L** or start it from the panel, or let it start when the PC has been idle with music playing. Windows does not let apps draw on its real lock screen, so **the PC is not locked while this is showing**. By default the first key or mouse movement locks Windows and you sign in as usual.
 
 The background for both can be the album art, the look's colours, a plain colour or a photo of yours.
 

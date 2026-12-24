@@ -265,6 +265,27 @@ public partial class Player
         }
         else if (input != curtainInput) LiftCurtain();
     }
+    // Windows keeps Win+L for itself, so the lyric lock screen has the nearest shortcut an app may use.
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern short VkKeyScanEx(char c, IntPtr layout);
+    HwndSource? keys; bool keyHeld;
+    /// <summary>On a few keyboards, Polish for one, Ctrl+Alt+L is how a letter is typed. It is left alone there.</summary>
+    static bool TypesWithIt() => System.Windows.Forms.InputLanguage.InstalledInputLanguages.Cast<System.Windows.Forms.InputLanguage>().Any(x => "łŁ".Any(c => VkKeyScanEx(c, x.Handle) is var k && k != -1 && (k & 0xFF) == 0x4C && (k >> 8 & 6) == 6));
+    void ListenForKeys()
+    {
+        if (keys == null)
+        {
+            keys = new HwndSource(new HwndSourceParameters("Luma keys") { ParentWindow = new IntPtr(-3), WindowStyle = 0 });
+            keys.AddHook((IntPtr hwnd, int message, IntPtr w, IntPtr l, ref bool handled) =>
+            {
+                if (message == 0x312) { handled = true; if (curtain.Count == 0 && !locked) { panel?.Close(); ShowCurtain(); } }
+                return IntPtr.Zero;
+            });
+        }
+        if (keyHeld) UnregisterHotKey(keys.Handle, 1);
+        keyHeld = prefs.LockKey && !TypesWithIt() && RegisterHotKey(keys.Handle, 1, 0x4003, 0x4C); // Ctrl+Alt+L, once per press
+    }
     void LiftCurtain()
     {
         if (lifting) return; lifting = true;
