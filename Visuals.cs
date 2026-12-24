@@ -79,7 +79,7 @@ public partial class Player
 
     enum Way { Light, Arrive, Gather }
 
-    sealed class Score
+    sealed partial class Score
     {
         readonly Player host; readonly LyricView view; readonly DrawingContext dc; readonly Preferences prefs;
         readonly Cue[] rows; readonly double songEnd, now, t, w, h, cx, cy, fs, align;
@@ -275,7 +275,9 @@ public partial class Player
         {
             bool dots = !compact && style == "Embers";
             if (dots) (view.Dots ??= new()).Begin(w, h, VisualTreeHelper.GetDpi(view).DpiScaleX * (host.quality > 1 ? .6 : 1)); else view.Dots = null;
-            if (prefs.Shadow && !view.Sample) Box(0, 0, w, h, 18, Colors.Black, .36);
+            bool code = style == "Code", page = code && !compact; // the editor brings its own background
+            if (page) { }
+            else if (prefs.Shadow && !view.Sample && !tile) Box(0, 0, w, h, 18, Colors.Black, .36);
             else if (view.Overlay)
             {
                 // A feathered pool of shade keeps the type readable on bright windows without a visible box.
@@ -284,7 +286,7 @@ public partial class Player
             }
             var row = Get(i);
             // These handle the change of line themselves; the rest hand over with a short fade.
-            bool rolls = !compact && (style is "Verse" or "Thread" or "Tide" or "Skyline" or "Departures" or "Poster" or "Marquee" || style is "Lines" or "Haze" && prefs.Context);
+            bool rolls = !compact && (style is "Verse" or "Thread" or "Tide" or "Skyline" or "Departures" or "Poster" or "Marquee" or "Code" || style is "Lines" or "Haze" && prefs.Context);
             double since = now - rows[i].Time;
             if (animate && (!rolls || row == null) && since < .22 && Get(i - 1) is { } gone)
             {
@@ -292,12 +294,14 @@ public partial class Player
                 Push(Move(0, -fs * .6 * Ease.Out(u)), Math.Pow(1 - u, 1.8)); Scene(gone, true); Pop();
             }
             if (row != null) Scene(row, false);
+            else if (page) Break(i);
             if (dots) view.Dots!.Draw(dc);
         }
 
         /// <summary>Three dots fill during an intro or a break, so the screen shows when the singing starts.</summary>
         public void Wait(int i)
         {
+            if (style == "Code" && !compact) { if (i < 0) Break(i); return; }
             if (compact || i + 1 >= rows.Length || i >= 0 && !string.IsNullOrWhiteSpace(rows[i].Text)) return;
             double from = i < 0 ? 0 : rows[i].Time, to = rows[i + 1].Time, span = to - from; if (span < 4) return;
             double shown = Ease.InOut((now - from) / .8) * (1 - Ease.Clamp((now - to + .35) / .3)); if (shown <= 0) return;
@@ -318,6 +322,7 @@ public partial class Player
 
         void Scene(Row r, bool leaving)
         {
+            if (style == "Code") { Code(r); return; }
             if (compact) { Enter(r, leaving, () => Text(r, Flow(r.Words, fs, w - 10, 1), 5, w - 10, align, cy, Way.Light)); return; }
             int k = Current(r); double age = Age(r, k), part = Ease.Clamp(age / Length(r, k));
             double pad = Math.Max(6, w * .03), inner = w - pad * 2;

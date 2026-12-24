@@ -26,6 +26,7 @@ Lyrics for whatever is playing on your PC, in a calm window coloured by the albu
 | Skyline | Stand on towers, one letter each |
 | Departures | Flap into place on a station board |
 | Labels | Get stuck down like strips of tape |
+| Code | Get typed into a source file, with functions, syntax colours and a blinking caret |
 | Poster | Fill the whole width, one at a time |
 | Marquee | Slide past as one long line |
 | Embers | Hold while they are sung, then burn away as sparks |

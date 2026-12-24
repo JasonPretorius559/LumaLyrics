@@ -22,6 +22,7 @@ public partial class Player
         new("Skyline", "Playful", "Letters build a city", "#1C1F3B", "#FFD9A0", "#F4845F", "#A5A8C8", ["2A2F5C", "C4685A", "12142B"]),
         new("Departures", "Playful", "The song on a station board", "#26292E", "#F7E9C3", "#FFC94A", "#9BA0A8", ["30363D", "6E5B34", "15181C"]),
         new("Labels", "Playful", "Every word stuck down by hand", "#CFE6D4", "#17402A", "#1E8E4E", "#5B8069", ["1F5B3E", "9FB85A", "0E2E20"]),
+        new("Code", "Playful", "The song, written as a program", "#0F131B", "#CDD6E2", "#FFFFFF", "#8E9EB0", ["1B2433", "3A5C8C", "0A0D14"]),
         new("Poster", "Bold", "One word, edge to edge", "#D8412F", "#FFF3E6", "#FFF3E6", "#F6B9A8", ["B23424", "E8804A", "571610"]),
         new("Marquee", "Bold", "The song as one long line", "#0F1E4A", "#FFFFFF", "#7FE3FF", "#93A0CC", ["18306E", "3E8FB0", "0A1433"]),
         new("Embers", "Bold", "Sung words burn away as sparks", "#1B1210", "#FFE7D1", "#FF8A3D", "#A98C7C", ["3A1C14", "B4531F", "140A08"])
@@ -39,7 +40,8 @@ public partial class Player
         "Song Wall" => "Verse",
         "Wall" => "Skyline",
         "Butter" or "Fisheye" or "Fisheye Visual" => "Labels",
-        "Codestyle" or "Codestyle Visual" or "Slot Machine" => "Departures",
+        "Codestyle" or "Codestyle Visual" => "Code",
+        "Slot Machine" => "Departures",
         "Flashbang" or "Flashbang Visual" => "Poster",
         "Fishbang" => "Marquee",
         "Branches" or "Constellation" or "Web" => "Tide",
