@@ -73,14 +73,13 @@ public partial class Player
         var tones = Looks[n].Field.Select(x => Convert.ToInt32(x, 16)).ToArray(); var pixels = new int[w * h];
         System.Threading.Tasks.Parallel.For(0, h, y =>
         {
-            uint seed = (uint)(y + 1) * 2654435769; seed = (seed ^ seed >> 15) * 2246822519; seed = (seed ^ seed >> 13) * 3266489917;
-            var rnd = new Random((int)((seed ^ seed >> 16) & 0x7FFFFFFF));
+            uint seed = (uint)(y + 1) * 2654435769; seed = (seed ^ seed >> 15) * 2246822519; seed = (seed ^ seed >> 13) * 3266489917 | 1;
             double v = (double)y / h;
             for (int x = 0; x < w; x++)
             {
                 double u = (double)x / w;
-                double glow = Ease.InOut(1.15 - Math.Sqrt(Math.Pow((u - .88) / .5, 2) + Math.Pow((v - .1) / .62, 2))), deep = Ease.InOut(1.1 - Math.Sqrt(Math.Pow((u - .42) / .75, 2) + Math.Pow((v - 1.08) / .7, 2)));
-                double dither = rnd.NextDouble() - .5; int all = 0;
+                double gx = (u - .88) / .5, gy = (v - .1) / .62, dx = (u - .42) / .75, dy = (v - 1.08) / .7, glow = Ease.InOut(1.15 - Math.Sqrt(gx * gx + gy * gy)), deep = Ease.InOut(1.1 - Math.Sqrt(dx * dx + dy * dy));
+                seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; double dither = (seed >> 8) / 16777216.0 - .5; int all = 0;
                 for (int shift = 16; shift >= 0; shift -= 8)
                 {
                     double C(int i) => tones[i] >> shift & 255;

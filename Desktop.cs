@@ -114,6 +114,24 @@ public partial class Player
         Draw();
         sample?.InvalidateVisual();
     }
+    // Making or closing a window on every display at once would freeze the picture, so a switch does one window per step.
+    int steps = int.MaxValue; bool unfinished;
+    bool Step() { if (steps > 0) { steps--; return true; } unfinished = true; return false; }
+    /// <summary>Applies a change of wallpaper or overlay a window at a time.</summary>
+    void Gently(int after = 0)
+    {
+        void Go()
+        {
+            if (exiting) return;
+            bool failed = wallFailed; steps = 1; unfinished = false; Calm(); Apply(true); steps = 0;
+            if (unfinished) After(45, Go); else { steps = int.MaxValue; if (failed != wallFailed) RefreshStudio(); }
+        }
+        if (after == 0) Go(); else After(after, Go);
+    }
+    static void After(int ms, Action run)
+    {
+        var wait = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; wait.Tick += (_, _) => { wait.Stop(); run(); }; wait.Start();
+    }
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint state);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hwnd, int index, int value);
@@ -256,15 +274,16 @@ public partial class Player
         else if (e.Reason is Microsoft.Win32.SessionSwitchReason.SessionUnlock or Microsoft.Win32.SessionSwitchReason.ConsoleConnect) locked = false;
         Pace();
     }));
-    void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(() => { SyncScreens(); SyncWalls(); RefreshStudio(); }));
+    void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(() => { wallsAt = ""; SyncScreens(); SyncWalls(); RefreshStudio(); }));
     void SyncScreens()
     {
         var screens = Forms.Screen.AllScreens.Where(x => prefs.Overlay && !prefs.Disabled.Contains(x.DeviceName)).ToArray();
-        foreach (var key in mirrors.Keys.ToArray()) if (!screens.Any(x => x.DeviceName == key)) { mirrors[key].Close(); mirrors.Remove(key); }
+        foreach (var key in mirrors.Keys.ToArray()) if (!screens.Any(x => x.DeviceName == key) && Step()) { mirrors[key].Close(); mirrors.Remove(key); }
         foreach (var screen in screens)
         {
             if (!mirrors.TryGetValue(screen.DeviceName, out var m))
             {
+                if (!Step()) continue;
                 var view = new LyricView { Host = this, Overlay = true, ClipToBounds = true };
                 m = new Window
                 {
@@ -309,9 +328,9 @@ public partial class Player
         bool needsPosition = false;
         foreach (var m in mirrors.Values)
         {
-            if (visible && !m.IsVisible) { m.Show(); needsPosition = true; }
+            if (visible && !m.IsVisible && Step()) { m.Show(); needsPosition = true; }
             if (!visible && m.IsVisible) m.Hide();
-            if (visible) ((LyricView)m.Content).InvalidateVisual();
+            if (visible && m.IsVisible) ((LyricView)m.Content).InvalidateVisual();
         }
         if (needsPosition) SyncScreens();
         foreach (var x in walls.Values.Concat(curtain.TakeLast(1))) ((Vista)x.Content).Lyrics.Visibility = visible ? Visibility.Visible : Visibility.Hidden;

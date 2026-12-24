@@ -21,14 +21,14 @@ public partial class Player
     sealed class Vista : Grid
     {
         readonly Border back = new(), front = new(), shade = new() { Background = Brushes.Black, Opacity = 0 };
-        readonly BitmapCache cache = new();
+        readonly BitmapCache cache = new(); readonly Grid scene;
         protected override void OnDpiChanged(DpiScale old, DpiScale now) { base.OnDpiChanged(old, now); cache.RenderAtScale = now.DpiScaleX; }
         public readonly LyricView Lyrics = new() { Wall = true, VerticalAlignment = VerticalAlignment.Center };
         public Vista()
         {
             Background = Brushes.Black; ClipToBounds = true;
             // The scene stands still behind the lyrics, so it is kept as one finished picture instead of being blended again every frame.
-            var scene = new Grid { CacheMode = cache }; foreach (var x in new[] { back, front, shade }) scene.Children.Add(x);
+            scene = new Grid { CacheMode = cache }; foreach (var x in new[] { back, front, shade }) scene.Children.Add(x);
             Children.Add(scene); Children.Add(Lyrics);
             Loaded += (_, _) => cache.RenderAtScale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         }
@@ -36,7 +36,9 @@ public partial class Player
         {
             if (front.Background == brush) return;
             back.Background = front.Background; front.Background = brush;
-            front.To(OpacityProperty, 1, back.Background == null ? 0 : 1.1, 0, null, () => { if (front.Background == brush) back.Background = null; }); shade.To(OpacityProperty, dim, 1.1);
+            // Keeping the picture finished while it changes would mean finishing it again on every frame, on every display.
+            scene.CacheMode = null;
+            front.To(OpacityProperty, 1, back.Background == null ? 0 : .7, 0, null, () => { if (front.Background != brush) return; back.Background = null; scene.CacheMode = cache; }); shade.To(OpacityProperty, dim, .65);
         }
     }
 
@@ -146,18 +148,21 @@ public partial class Player
         var (layer, _) = DesktopLayer(); if (layer != IntPtr.Zero) RedrawWindow(layer, IntPtr.Zero, IntPtr.Zero, all);
         var progman = FindWindow("Progman", null); if (progman != IntPtr.Zero && progman != layer) RedrawWindow(progman, IntPtr.Zero, IntPtr.Zero, all);
     }
-    bool wallFailed;
+    bool wallFailed; string wallsAt = "";
     void SyncWalls()
     {
         var screens = Forms.Screen.AllScreens.Where(x => prefs.Wallpaper && !prefs.Disabled.Contains(x.DeviceName)).ToArray();
         foreach (var key in walls.Keys.ToArray())
-            if (!screens.Any(x => x.DeviceName == key) || !IsWindow(new WindowInteropHelper(walls[key]).Handle)) { walls[key].Close(); walls.Remove(key); }
+            if (!screens.Any(x => x.DeviceName == key) || !IsWindow(new WindowInteropHelper(walls[key]).Handle)) { if (!Step()) continue; walls[key].Close(); walls.Remove(key); wallsAt = ""; }
         if (screens.Length == 0) return;
+        // Asking Explorer for its layer and placing the windows takes a while, and is only needed when the displays changed.
+        string places = string.Join("|", screens.Select(x => x.DeviceName + x.Bounds)); if (places == wallsAt && screens.All(x => walls.ContainsKey(x.DeviceName))) { RefreshBackdrops(); return; }
         var (parent, icons) = DesktopLayer(); wallFailed = parent == IntPtr.Zero; if (wallFailed) return;
         foreach (var screen in screens)
         {
             if (!walls.TryGetValue(screen.DeviceName, out var wall))
             {
+                if (!Step()) continue;
                 var scene = new Vista(); scene.Lyrics.Host = this;
                 scene.SizeChanged += (_, _) => scene.Lyrics.Height = scene.ActualHeight * .5;
                 wall = new Window { Content = scene, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Background = Brushes.Black, Width = 10, Height = 10, Left = -20000, Top = -20000, Title = "Luma wallpaper" };
@@ -170,6 +175,7 @@ public partial class Player
             var at = new System.Drawing.Point(screen.Bounds.X, screen.Bounds.Y); MapWindowPoints(IntPtr.Zero, parent, ref at, 1);
             for (int pass = 0; pass < 2; pass++) SetWindowPos(new WindowInteropHelper(wall).Handle, icons, at.X, at.Y, screen.Bounds.Width, screen.Bounds.Height, 0x10);
         }
+        if (screens.All(x => walls.ContainsKey(x.DeviceName))) wallsAt = places;
         RefreshBackdrops();
     }
     /// <summary>Runs with the slow timer: recovers from an Explorer restart and rests while a maximized window hides the wallpaper.</summary>
@@ -199,8 +205,13 @@ public partial class Player
         if (watched?.SourceAppUserModelId.Contains("Spotify", StringComparison.OrdinalIgnoreCase) != true) return null;
         if (!IsWindow(spotify) && (DateTime.UtcNow - soughtSpotify).TotalSeconds > 5)
         {
+            // Going through every program can take half a second, so it happens away from the drawing.
             soughtSpotify = DateTime.UtcNow; spotify = IntPtr.Zero;
-            foreach (var p in System.Diagnostics.Process.GetProcessesByName("Spotify")) using (p) if (p.MainWindowTitle != "") spotify = p.MainWindowHandle;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                var found = IntPtr.Zero; try { foreach (var p in System.Diagnostics.Process.GetProcessesByName("Spotify")) using (p) if (p.MainWindowTitle != "") found = p.MainWindowHandle; } catch (Exception) { /* It closed while being looked at. */ }
+                if (found != IntPtr.Zero) Dispatcher.BeginInvoke(() => spotify = found);
+            });
         }
         caption.Clear(); if (spotify == IntPtr.Zero || GetWindowText(spotify, caption, 512) == 0) { spotifyTitle = ""; return null; }
         spotifyTitle = caption.ToString();

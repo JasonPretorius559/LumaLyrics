@@ -45,8 +45,8 @@ public partial class Player
         void Change(Action set)
         {
             // Making or closing overlay windows can take the focus for a moment. That is not a click elsewhere.
-            panelHeld = true; set(); Apply(true); if (panel != null) FillPanel(body); RefreshStudio();
-            var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) }; var mine = panel;
+            panelHeld = true; set(); Gently(); if (panel != null) FillPanel(body); RefreshStudio();
+            var wait = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) }; var mine = panel;
             wait.Tick += (_, _) => { wait.Stop(); if (panel == null || panel != mine) return; panel.Activate(); panelHeld = false; }; wait.Start();
         }
         var tiles = new UniformGrid { Columns = 2, Margin = new Thickness(-4, 0, -4, 0) }; body.Children.Add(tiles); int used = Forms.Screen.AllScreens.Count(x => !prefs.Disabled.Contains(x.DeviceName));

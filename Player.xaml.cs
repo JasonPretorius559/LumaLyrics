@@ -83,8 +83,9 @@ public partial class Player : Window
         }
         if (!FirstCopy(args.Contains("--updated"))) return 0;
         p.StartDesktop(); p.StartUpdates(); p.AnswerKnocks();
-        p.Loaded += (_, _) => p.Options(p, new RoutedEventArgs());
-        int code = app.Run(p); p.FinishUpdate(); return code;
+        // The floating player stays unopened until it is asked for. Hiding it while Windows was still showing it left an empty window behind.
+        app.MainWindow = p; app.Startup += (_, _) => { p.Draw(); p.timer.Start(); p.Apply(true); p.OpenShell(); };
+        int code = app.Run(); p.FinishUpdate(); return code;
     }
     public Player()
     {
