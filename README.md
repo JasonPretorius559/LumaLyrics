@@ -21,7 +21,9 @@ Each word arrives on a spring at the moment it is sung, and lines glide rather t
 
 Luma follows Windows media controls and favours Spotify when multiple sessions are playing. Start your track, then use the folder icon to load a matching LRC or YRC file. Enhanced LRC and YRC can supply individual word timings. Luma estimates the word timing for line-only files.
 
-**Find lyrics** enables online matching for the current session. With your consent, Luma sends track metadata, including title, artist and duration, to LRCLIB and may query NetEase using title and artist. Browser media can also appear in Windows media controls. Availability varies with the track and network. The offline preview and local files work without those services.
+Luma looks lyrics up online by default. It sends the title, artist and duration of what is playing to LRCLIB, and the title and artist to NetEase if LRCLIB has no match. Browser media can also appear in Windows media controls, so its titles may be sent too. Turn this off with **Online on** at the top of the gallery or under **Sync**, **Lyrics**; Luma remembers your choice.
+
+Lyrics that are found, and files you open while their song is playing, are saved in `%LOCALAPPDATA%\LumaLyrics\lyrics`. Those songs then work offline. Some office and school networks block the lyric sites. Luma says so when that happens, saved songs keep working, and it looks again when you change network. To use lookup there, ask whoever runs the network to allow `lrclib.net` and `music.163.com`.
 
 ## Wallpaper and lock screen
 
@@ -30,7 +32,9 @@ Both are under **Screen** and in the notification area menu.
 - **Wallpaper** plays the lyrics behind your desktop icons on the displays you have chosen. Your own wallpaper is untouched and returns when you turn it off.
 - **Lyric lock screen** fills the screen with a clock, the lyrics and the current track. Start it yourself, or let it start when the PC has been idle with music playing. Windows does not let apps draw on its real lock screen, so **the PC is not locked while this is showing**. By default the first key or mouse movement locks Windows and you sign in as usual.
 
-The backdrop for both can be the style's colours, the album art or a picture of yours.
+The backdrop for both can be the style's colours, the album art, a picture of yours or a plain colour you choose.
+
+**Reset desktop**, under **Screen** and in the notification area menu, turns off the wallpaper and overlay and shows your own desktop again. **Exit Luma** in the same menu closes the app and restores the desktop too, but keeps your settings for next time. Windows 11 may keep the Luma icon behind the **^** arrow beside the clock; drag it onto the taskbar to keep it in view.
 
 ## Updates
 

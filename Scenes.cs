@@ -66,6 +66,7 @@ public partial class Player
             }
             if (picture.Brush != null) return (picture.Brush, .38);
         }
+        if (prefs.Backdrop == 3) return (Brush(prefs.Fill), 0);
         return (Sky(activeIndex), 0);
     }
     void RefreshBackdrops()
@@ -126,6 +127,14 @@ public partial class Player
             return layer == IntPtr.Zero;
         }, IntPtr.Zero);
         return (layer, IntPtr.Zero);
+    }
+    [DllImport("user32.dll")] static extern bool RedrawWindow(IntPtr hwnd, IntPtr area, IntPtr region, uint flags);
+    /// <summary>Has Explorer draw the user's own wallpaper again, so no last frame of ours stays behind. No Windows setting is touched.</summary>
+    static void RepaintDesktop()
+    {
+        const uint all = 0x1 | 0x4 | 0x80; // invalidate, erase, children too
+        var (layer, _) = DesktopLayer(); if (layer != IntPtr.Zero) RedrawWindow(layer, IntPtr.Zero, IntPtr.Zero, all);
+        var progman = FindWindow("Progman", null); if (progman != IntPtr.Zero && progman != layer) RedrawWindow(progman, IntPtr.Zero, IntPtr.Zero, all);
     }
     bool wallFailed;
     void SyncWalls()

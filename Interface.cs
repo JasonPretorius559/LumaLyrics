@@ -72,7 +72,7 @@ public partial class Player
         else
         {
             Line.Text = "Lyrics unavailable";
-            Next.Text = message == "Secure connections failed" ? "Can’t reach either provider. Check your network or open an LRC file." : detail;
+            Next.Text = message == NetworkBlocks ? NetworkBlocks + ". Songs you’ve played before still work, or open an LRC file." : detail;
         }
         UpdateViews(lyrics); UpdateSource();
         if (last != Line.Text)

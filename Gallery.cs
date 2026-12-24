@@ -193,10 +193,10 @@ public partial class Player
     void UpdateSource()
     {
         if (studio == null) return;
-        sourceInfo.Text = clock.IsRunning ? "Preview playing" : title == "" ? "Sample lyrics" : cues.Length == 0 ? (pending != null ? "Finding lyrics…" : online ? "Lyrics unavailable · Sample preview" : "Sample preview  ·  " + title) : title + "  ·  " + artist;
+        sourceInfo.Text = clock.IsRunning ? "Preview playing" : title == "" ? "Sample lyrics" : cues.Length == 0 ? (pending != null ? "Finding lyrics…" : online ? (message == NetworkBlocks ? "Lyric sites blocked on this network" : "Lyrics unavailable · Sample preview") : "Sample preview  ·  " + title) : title + "  ·  " + artist;
         sourceInfo.ToolTip = online && cues.Length == 0 ? detail : sourceInfo.Text;
         findButton.Content = online ? "Online on" : "Find lyrics";
-        findButton.ToolTip = online ? "Turn off online lookup" : "Enable automatic lyric lookup";
+        findButton.ToolTip = online ? "Titles and artists are sent to LRCLIB and NetEase. Click to turn off." : "Look lyrics up on LRCLIB and NetEase";
         playerButton.Content = clock.IsRunning ? "Back to live" : "Preview";
     }
     void Options(object s, RoutedEventArgs e)

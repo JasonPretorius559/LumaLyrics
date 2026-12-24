@@ -87,12 +87,35 @@ public partial class Player
         }
         void Choices(string[] names, int current, Action<int> set, string[]? faces = null)
         {
-            var grid = new UniformGrid { Columns = 3 };
+            var grid = new UniformGrid { Columns = names.Length == 4 ? 4 : 3 };
             for (int i = 0; i < names.Length; i++)
             {
                 int n = i; var item = Chip(names[i], () => { set(n); Apply(); RefreshStudio(); }, n == current); item.Padding = new Thickness(3, 10, 3, 10); if (faces != null) { item.FontFamily = new FontFamily(faces[i] == "Segoe UI" ? Shape.Display : faces[i]); item.FontSize = 15; } grid.Children.Add(item);
             }
             Add(grid);
+        }
+        void Swatch(string text, string code, Action<string> set)
+        {
+            var line = new DockPanel { Margin = new Thickness(4, 4, 4, 4) };
+            var box = new TextBox { Text = code, Width = 98, Foreground = Brushes.White, Background = Brush("#1CFFFFFF"), CaretBrush = Brushes.White, BorderThickness = new Thickness(0), Padding = new Thickness(9, 7, 9, 7), MaxLength = 7, VerticalContentAlignment = VerticalAlignment.Center };
+            box.Background = Brushes.Transparent; var field = new Border { Child = box, Background = Brush("#1CFFFFFF"), CornerRadius = new CornerRadius(14), Padding = new Thickness(5, 2, 0, 2) }; DockPanel.SetDock(field, Dock.Right); line.Children.Add(field);
+            var chip = Chip(" ", () =>
+            {
+                using var dialog = new Forms.ColorDialog { FullOpen = true, Color = System.Drawing.ColorTranslator.FromHtml(code) };
+                if (dialog.ShowDialog(new NativeOwner(studio!)) == Forms.DialogResult.OK)
+                {
+                    set($"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}"); Apply(); RefreshStudio();
+                }
+            });
+            chip.Background = Brush(code); chip.Width = 65; chip.ToolTip = "Choose a colour"; DockPanel.SetDock(chip, Dock.Right);
+            box.TextChanged += (_, _) =>
+            {
+                if (System.Text.RegularExpressions.Regex.IsMatch(box.Text, "^#[a-fA-F0-9]{6}$"))
+                {
+                    code = box.Text; set(code); chip.Background = Brush(code); Apply();
+                }
+            };
+            line.Children.Add(chip); line.Children.Add(Label(text)); Add(line);
         }
         if (tab == 0)
         {
@@ -120,29 +143,6 @@ public partial class Player
         {
             Section("Colour palette");
             Toggle("Match the highlight to album artwork", prefs.Auto, b => prefs.Auto = b);
-            void Swatch(string text, string code, Action<string> set)
-            {
-                var line = new DockPanel { Margin = new Thickness(4, 4, 4, 4) };
-                var box = new TextBox { Text = code, Width = 98, Foreground = Brushes.White, Background = Brush("#1CFFFFFF"), CaretBrush = Brushes.White, BorderThickness = new Thickness(0), Padding = new Thickness(9, 7, 9, 7), MaxLength = 7, VerticalContentAlignment = VerticalAlignment.Center };
-                box.Background = Brushes.Transparent; var field = new Border { Child = box, Background = Brush("#1CFFFFFF"), CornerRadius = new CornerRadius(14), Padding = new Thickness(5, 2, 0, 2) }; DockPanel.SetDock(field, Dock.Right); line.Children.Add(field);
-                var chip = Chip(" ", () =>
-                {
-                    using var dialog = new Forms.ColorDialog { FullOpen = true, Color = System.Drawing.ColorTranslator.FromHtml(code) };
-                    if (dialog.ShowDialog(new NativeOwner(studio!)) == Forms.DialogResult.OK)
-                    {
-                        set($"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}"); Apply(); RefreshStudio();
-                    }
-                });
-                chip.Background = Brush(code); chip.Width = 65; chip.ToolTip = "Choose a colour"; DockPanel.SetDock(chip, Dock.Right);
-                box.TextChanged += (_, _) =>
-                {
-                    if (System.Text.RegularExpressions.Regex.IsMatch(box.Text, "^#[a-fA-F0-9]{6}$"))
-                    {
-                        code = box.Text; set(code); chip.Background = Brush(code); Apply();
-                    }
-                };
-                line.Children.Add(chip); line.Children.Add(Label(text)); Add(line);
-            }
             Swatch("Lyric text", prefs.Text, v => prefs.Text = v);
             Swatch("Highlight", prefs.Accent, v => { prefs.Accent = v; });
             Swatch("Secondary text", prefs.Secondary, v => prefs.Secondary = v);
@@ -172,7 +172,7 @@ public partial class Player
             Section("Wallpaper");
             Toggle("Play lyrics behind the desktop icons", prefs.Wallpaper, b => prefs.Wallpaper = b, true);
             Note("Backdrop for the wallpaper and lock screen");
-            Choices(["Style", "Album art", "Picture"], prefs.Backdrop, n =>
+            Choices(["Style", "Album art", "Picture", "Colour"], prefs.Backdrop, n =>
             {
                 if (n == 2)
                 {
@@ -181,6 +181,9 @@ public partial class Player
                 }
                 prefs.Backdrop = n;
             });
+            if (prefs.Backdrop == 3) Swatch("Background", prefs.Fill, v => prefs.Fill = v);
+            Add(Chip("Reset desktop", ResetDesktop));
+            Note("Turns off the wallpaper and overlay and shows your own desktop again.");
             Section("Lyric lock screen");
             Add(Chip("Start now", ShowCurtain));
             Toggle("Lock Windows when I come back", prefs.LockAfter, b => prefs.LockAfter = b);
@@ -209,6 +212,11 @@ public partial class Player
             Choices(["Automatic", "Smoothest", "Save power"], prefs.Smoothness, n => { prefs.Smoothness = n; strain = 0; Settle(); });
             Note("Automatic follows your display's refresh rate, eases off on battery, and simplifies the effects on slower PCs.");
             Note("Word timing uses supplied timestamps when available. For line-only lyrics Luma estimates each word’s timing. Positive shifts bring the lyrics forward.");
+            Section("Lyrics");
+            Toggle("Find lyrics online", online, SetOnline);
+            int kept = SavedCount();
+            Note("Sends the title, artist and length of what is playing, including browser media, to LRCLIB and NetEase. Lyrics that are found stay on this PC, so those songs also work offline or where the sites are blocked." + (kept > 0 ? $" Saved so far: {kept}." : ""));
+            if (kept > 0) Add(Chip("Clear saved lyrics", () => { ForgetSaved(); RefreshStudio(); }));
             Section("Updates");
             Toggle("Update Luma automatically", prefs.AutoUpdate, b => prefs.AutoUpdate = b);
             Note(updateNote);
@@ -217,7 +225,7 @@ public partial class Player
         if (tab == 3) Add(Chip("Reset all settings", () =>
         {
             if (MessageBox.Show(studio!, "Restore all style, screen and timing settings?", "Luma", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
-            prefs = new(); shift = 0; Apply(true); RefreshStudio();
+            prefs = new() { Online = online }; shift = 0; Apply(true); RefreshStudio();
         }));
         sample?.InvalidateVisual();
     }

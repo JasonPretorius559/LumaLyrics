@@ -40,7 +40,8 @@ public partial class Player : Window
     GlobalSystemMediaTransportControlsSessionManager? manager;
     readonly Stopwatch clock = new();
     Cue[] cues = [];
-    bool online, busy, local;
+    bool busy, local;
+    bool online => prefs.Online;
     int version, tick;
     double seconds, duration, shift;
     string title = "", artist = "", message = "Play a song to get started";
@@ -59,7 +60,7 @@ public partial class Player : Window
         {
             p.Loaded += async (_, _) =>
             {
-                p.timer.Stop();
+                p.timer.Stop(); p.prefs.Online = false;
                 await p.Poll(); if (p.details != null) await p.details;
                 app.Shutdown(p.manager == null ? 3 : p.title == "" ? 4 : 0);
             };
@@ -214,15 +215,18 @@ public partial class Player : Window
             var rows = Parse(raw); if (rows.Length == 0) rows = ParseYrc(raw);
             if (rows.Length == 0) throw new InvalidDataException();
             if (clock.IsRunning) PreviewSong(sender, e);
-            Reset(); local = true; cues = rows;
+            Reset(); local = true; cues = rows; Keep(LyricsFolder, new Track(title, artist, title == "" ? 0 : duration), rows);
         }
         catch (Exception) { MessageBox.Show(studio ?? this, "Choose a readable LRC file with timestamps like [00:12.50]."); }
     }
-    void Online(object sender, RoutedEventArgs e)
+    void Online(object sender, RoutedEventArgs e) { SetOnline(!online); if (tab == 4) RefreshStudio(); }
+    void SetOnline(bool on)
     {
-        if (!online && MessageBox.Show(studio ?? this, "Send the current and upcoming media titles and artists to LRCLIB and NetEase for synced lyrics until you turn this off or close Luma? This may include browser media.", "Online lookup", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
-        pending?.Cancel(); online = !online; Net.Content = online ? "Online  ·  On" : "Find lyrics"; version++;
+        if (on == online) return;
+        pending?.Cancel(); prefs.Online = on; version++;
+        if (desktop) { saveTimer.Stop(); saveTimer.Start(); }
         if (!clock.IsRunning && !local) { cues = []; Lookup(); }
+        Draw();
     }
     void Drag(object s, MouseButtonEventArgs e) { if (e.LeftButton == MouseButtonState.Pressed) DragMove(); }
     void Minimize(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;

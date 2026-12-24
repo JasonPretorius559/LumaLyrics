@@ -36,12 +36,14 @@ public partial class Player
         public bool Awake { get; set; }
         public bool Show { get; set; } = true;
         public bool Overlay { get; set; }
+        public bool Online { get; set; } = true;
         public bool AutoUpdate { get; set; } = true;
         public int Smoothness { get; set; }
         public bool HidePaused { get; set; }
         public bool Wallpaper { get; set; }
         public int Backdrop { get; set; }
         public string Picture { get; set; } = "";
+        public string Fill { get; set; } = "#17151F";
         public bool IdleStart { get; set; }
         public double IdleMinutes { get; set; } = 5;
         public bool LockAfter { get; set; } = true;
@@ -118,9 +120,9 @@ public partial class Player
         try
         {
             var cfg = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(SettingsPath));
-            if (cfg is { Size: >= 16 and <= 76, Width: >= 20 and <= 100, X: >= 0 and <= 100, Y: >= 0 and <= 100, Opacity: >= 0 and <= 100, Align: >= 0 and <= 2, Backdrop: >= 0 and <= 2, Smoothness: >= 0 and <= 2, IdleMinutes: >= 1 and <= 60, Picture: not null } && Styles.Contains(cfg.Style) && cfg.Pinned != null && cfg.Disabled != null && !string.IsNullOrWhiteSpace(cfg.Font))
+            if (cfg is { Size: >= 16 and <= 76, Width: >= 20 and <= 100, X: >= 0 and <= 100, Y: >= 0 and <= 100, Opacity: >= 0 and <= 100, Align: >= 0 and <= 2, Backdrop: >= 0 and <= 3, Smoothness: >= 0 and <= 2, IdleMinutes: >= 1 and <= 60, Picture: not null } && Styles.Contains(cfg.Style) && cfg.Pinned != null && cfg.Disabled != null && !string.IsNullOrWhiteSpace(cfg.Font))
             {
-                Brush(cfg.Text); Brush(cfg.Accent); Brush(cfg.Secondary);
+                Brush(cfg.Text); Brush(cfg.Accent); Brush(cfg.Secondary); Brush(cfg.Fill);
                 prefs = cfg;
             }
         }
@@ -139,15 +141,16 @@ public partial class Player
         saveTimer.Tick += (_, _) => SaveSettings();
         timer.Tick += (_, _) => { Tune(); WatchWalls(); WatchCurtain(); Pace(); };
         tray = new Forms.NotifyIcon { Icon = AppIcon(), Text = "Luma Lyrics", Visible = true };
-        tray.DoubleClick += (_, _) => RestorePlayer();
-        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged; Microsoft.Win32.SystemEvents.SessionSwitch += SessionChanged;
+        tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) RestorePlayer(); };
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged; Microsoft.Win32.SystemEvents.SessionSwitch += SessionChanged; System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += NetworkChanged;
         Loaded += (_, _) => Apply(true);
         Closed += (_, _) =>
         {
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged; Microsoft.Win32.SystemEvents.SessionSwitch -= SessionChanged;
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged; Microsoft.Win32.SystemEvents.SessionSwitch -= SessionChanged; System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= NetworkChanged;
             timer.Stop(); if (drawing) CompositionTarget.Rendering -= Frame; pending?.Cancel(); SaveSettings(); exiting = true; studio?.Close();
             tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
             foreach (var m in mirrors.Values.Concat(walls.Values).Concat(curtain)) m.Close();
+            if (walls.Count > 0) RepaintDesktop();
             if (held) SetThreadExecutionState(0x80000000);
         };
     }
@@ -201,12 +204,23 @@ public partial class Player
             Reset(); if (shift != 1.3) return 16;
             Options(this, new RoutedEventArgs()); studio!.UpdateLayout();
             Pick(5); Tab(2); studio.UpdateLayout(); if (pop.Visibility != Visibility.Visible) return 17;
+            prefs.Overlay = prefs.Wallpaper = true; prefs.Disabled.Clear(); prefs.Backdrop = 3; prefs.Fill = "#204060"; prefs.Online = false; Apply(true);
+            if (((SolidColorBrush)Backdrop().Brush).Color != Color.FromRgb(0x20, 0x40, 0x60)) return 19;
+            ResetDesktop(); if (walls.Count + mirrors.Count + curtain.Count != 0) return 20;
+            prefs = new(); if (!prefs.Online) return 21;
+            ReadSettings(); if (prefs.Wallpaper || prefs.Overlay || prefs.Online || prefs.Backdrop != 3 || prefs.Fill != "#204060") return 22;
             returnToPlayer = true; studio.Close(); if (!IsVisible || studio != null) return 18;
             return 0;
         }
         finally { Close(); File.Delete(SettingsPath); }
     }
     void RestorePlayer() { if (studio != null) { if (studio.WindowState == WindowState.Minimized) studio.WindowState = WindowState.Normal; studio.Activate(); return; } Show(); WindowState = WindowState.Normal; Activate(); }
+    /// <summary>Takes everything of Luma's off the desktop, and keeps it off until it is turned on again.</summary>
+    void ResetDesktop()
+    {
+        prefs.Wallpaper = prefs.Overlay = false;
+        DropCurtain(false); Apply(true); RefreshStudio(); RepaintDesktop(); SaveSettings();
+    }
     void BuildMenu()
     {
         if (tray == null) return;
@@ -222,7 +236,8 @@ public partial class Player
             menu.Items.Add((prefs.Style == style ? "✓   " : "     ") + style, null, (_, _) => { prefs.Style = style; RefreshStudio(); Apply(true); });
         menu.Items.Add(new Forms.ToolStripSeparator());
         if (staged != null) menu.Items.Add($"Restart to update to {staged.Version}", null, (_, _) => RestartToUpdate());
-        menu.Items.Add("Quit Luma", null, (_, _) => Close());
+        menu.Items.Add("Reset desktop", null, (_, _) => ResetDesktop()).ToolTipText = "Turn off the wallpaper and overlay, and show your own desktop again";
+        menu.Items.Add("Exit Luma", null, (_, _) => Close()).ToolTipText = "Close Luma and show your own desktop again";
         var old = tray.ContextMenuStrip; tray.ContextMenuStrip = menu;
         if (old != null) Dispatcher.BeginInvoke(new Action(old.Dispose));
     }
