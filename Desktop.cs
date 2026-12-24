@@ -45,6 +45,8 @@ public partial class Player
         public bool Wallpaper { get; set; }
         public int Backdrop { get; set; }
         public string Picture { get; set; } = "";
+        /// <summary>The player to follow: nothing for whichever is playing, "Spotify", "YouTube Music", or the name Windows has for another one.</summary>
+        public string Follow { get; set; } = "";
         public bool TrayTold { get; set; }
         public string Fill { get; set; } = "#17151F";
         public bool IdleStart { get; set; }

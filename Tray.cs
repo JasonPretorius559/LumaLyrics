@@ -86,7 +86,7 @@ public partial class Player
     {
         if (panelSong == null) return;
         if (panelNote != null) { string note = Silence(); panelNote.Text = note; panelNote.Visibility = note == "" ? Visibility.Collapsed : Visibility.Visible; }
-        panelSong.Text = title == "" ? "Nothing playing" : title; panelBy!.Text = title == "" ? "Open Spotify to begin" : artist == "" ? "Now playing" : artist;
+        panelSong.Text = title == "" ? "Nothing playing" : title; panelBy!.Text = title == "" ? PlayHint : artist == "" ? "Now playing" : artist;
         panelArt!.Background = Cover.Background ?? Brush("#2EFFFFFF"); panelArt.Child.Visibility = Cover.Background == null ? Visibility.Visible : Visibility.Hidden;
     }
 }

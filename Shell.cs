@@ -34,7 +34,7 @@ public partial class Player
     Window? studio; Grid? shell; StackPanel? page; ScrollViewer? scroll; Vista? scene2; LyricView? sample, hovered; TextBlock? saveNotice;
     int tab; bool returnToPlayer, more; string mood = "All";
     StackPanel side = null!; Grid nowPage = null!; Button[] nav = [];
-    TextBlock nowSong = null!, nowBy = null!, nowAt = null!, nowLength = null!, noticeTitle = null!, noticeText = null!, status = null!; Border nowArt = null!, nowDone = null!, nowRail = null!; Button noticeButton = null!, lookButton = null!, wallButton = null!; StackPanel notice = null!; System.Windows.Shapes.Ellipse statusDot = null!;
+    TextBlock nowSong = null!, nowBy = null!, nowAt = null!, nowLength = null!, noticeTitle = null!, noticeText = null!; Border nowArt = null!, nowDone = null!, nowRail = null!; Button noticeButton = null!, lookButton = null!, wallButton = null!; StackPanel notice = null!;
     Action noticeRun = () => { };
     readonly List<(string Name, Border Ring, UIElement Tick)> lookCards = new();
 
@@ -159,9 +159,7 @@ public partial class Player
             AutomationProperties.SetName(b, name); b.ToolTip = null; return b;
         }).ToArray();
         foreach (int n in order) side.Children.Add(nav[n]);
-        statusDot = new() { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center }; status = Label("", 12, tone.Sub); status.MaxWidth = 140;
-        var foot = Across(10, statusDot, status); foot.VerticalAlignment = VerticalAlignment.Bottom; foot.Margin = new Thickness(23, 0, 12, 18);
-        bar.Children.Add(side); bar.Children.Add(foot); body.Children.Add(bar);
+        bar.Children.Add(side); bar.Children.Add(PlayerButton()); body.Children.Add(bar);
         var room = new Grid(); Grid.SetColumn(room, 1); room.Children.Add(scroll!); room.Children.Add(nowPage); room.Children.Add(drag); drag.MouseLeftButtonDown += Hold; body.Children.Add(room);
         if (tab != 0) room.Background = Brush(tone.Page);
         scroll!.Margin = new Thickness(0, 38, 0, 0);
@@ -177,7 +175,7 @@ public partial class Player
     {
         if (studio == null || shell == null || side == null) return;
         narrow = studio.ActualWidth is > 0 and < 940;
-        side.Width = narrow ? 42 : 188; status.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        side.Width = narrow ? 42 : 188; playerText.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible; playerButton!.Padding = new Thickness(10, 0, narrow ? 10 : 12, 0); playerShown = ""; ShowPlayer();
         ((TextBlock)side.Children[0]).Visibility = narrow ? Visibility.Hidden : Visibility.Visible;
         foreach (var b in nav) { ((StackPanel)b.Content).Children[1].Visibility = narrow ? Visibility.Collapsed : Visibility.Visible; b.ToolTip = narrow ? AutomationProperties.GetName(b) : null; }
         double left = narrow ? 66 : 212, tall = studio.ActualHeight;
@@ -254,10 +252,9 @@ public partial class Player
     void UpdateSource()
     {
         if (studio == null) return;
-        bool spotify = watched?.SourceAppUserModelId.Contains("Spotify", StringComparison.OrdinalIgnoreCase) == true;
-        status.Text = clock.IsRunning ? "Playing the demo" : title == "" ? "Waiting for music" : spotify ? "Following Spotify" : "Following your player"; statusDot.Fill = Brush(title == "" ? "#8E8E93" : tab == 0 || tone == Night ? "#8EE6B0" : "#1E8E4E");
+        ShowPlayer();
         if (tab != 0) return;
-        nowSong.Text = title == "" ? "Nothing playing" : title; nowBy.Text = title == "" ? "Open Spotify to begin" : artist == "" ? "Now playing" : artist;
+        nowSong.Text = title == "" ? "Nothing playing" : title; nowBy.Text = title == "" ? PlayHint : artist == "" ? "Now playing" : artist;
         nowArt.Background = Cover.Background ?? Brush("#2EFFFFFF"); nowArt.Child.Visibility = Cover.Background == null ? Visibility.Visible : Visibility.Hidden;
         nowAt.Text = TimeLabel(seconds); nowLength.Text = duration > 0 ? TimeLabel(duration) : "–:––"; double done = duration > 0 ? Math.Round(Math.Clamp(seconds / duration, 0, 1) * nowRail.Width) : 0; if (nowDone.Width != done) nowDone.Width = done;
         string key = prefs.Style + prefs.Wallpaper; if (key != wallShown || lookButton.Content is string)
@@ -270,7 +267,7 @@ public partial class Player
         void Open() => Import(this, new RoutedEventArgs());
         bool words = cues.Length > 0; notice.Visibility = words && prefs.Show ? Visibility.Collapsed : Visibility.Visible; sample!.Visibility = words && prefs.Show ? Visibility.Visible : Visibility.Hidden;
         if (words && !prefs.Show) Say("Lyrics are hidden", "They stay off every screen until you show them again.", "Show lyrics", () => { prefs.Show = true; Apply(true); });
-        else if (title == "") Say("Play something", "Luma follows Spotify and other players on this PC.", "Try a demo", () => PreviewSong(this, new RoutedEventArgs()));
+        else if (title == "") Say("Play something", prefs.Follow == "" ? "Luma follows Spotify, YouTube Music in your browser, and other players on this PC." : $"Luma is following only {NameOf(prefs.Follow)}. Choose another player in the bottom left corner.", "Try a demo", () => PreviewSong(this, new RoutedEventArgs()));
         else if (pending != null || message == "Next song") Say("Finding lyrics…", "", "", () => { });
         else if (!online) Say("Online lyrics are off", "Turn them on to look up this song, or open a lyrics file.", "Turn on", () => SetOnline(true));
         else if (message == NetworkBlocks) Say("Lyrics are blocked here", "This network blocks the lyric sites. Songs you’ve played before still work.", "Open a lyrics file", Open);

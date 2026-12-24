@@ -12,7 +12,7 @@ Lyrics for whatever is playing on your PC, in a window of its own, behind your d
 
 1. Download `LumaLyrics-x64.exe` from the [latest release](https://github.com/JasonPretorius559/LumaLyrics/releases/latest), or `LumaLyrics-arm64.exe` for a PC with a Snapdragon or other ARM processor. It runs on Windows 10 version 2004 or later and needs nothing installed.
 2. Put it in a folder of your own, such as Documents, and open it. The file is not code-signed, so Windows may ask you to confirm the first time.
-3. Play something in Spotify. **Now Playing** shows the lyrics; with nothing on, **Try a demo** plays a sample.
+3. Play something in Spotify or YouTube Music. **Now Playing** shows the lyrics; with nothing on, **Try a demo** plays a sample.
 4. Pick what it is made of under **Themes** and how the words move under **Looks**, and put them behind your icons or over your apps under **Desktop**.
 
 ## Themes
@@ -76,7 +76,11 @@ Each word arrives on a spring at the moment it is sung, and lines glide rather t
 
 ## Play your music
 
-Luma follows Windows media controls and favours Spotify when multiple sessions are playing. Start your track, then use **Open a lyrics file** under **Timing** to load a matching LRC or YRC file. Enhanced LRC and YRC can supply individual word timings. Luma estimates the word timing for line-only files.
+Luma follows Windows media controls, so most players work. When several are playing it prefers Spotify, then YouTube Music. The button in the bottom left corner of the window shows which player that is; click it to follow only one of them.
+
+**YouTube Music** works in Chrome, Edge and other browsers that report to Windows media controls, in a tab or installed as an app, with nothing to connect. Windows does not say which site a tab is playing, so choosing YouTube Music follows whatever your browser plays. Luma skips its adverts, and other browser clips of 65 seconds or less without an album name. A music video that runs longer than the album version may have no match; playing the song version instead usually finds it.
+
+Start your track, then use **Open a lyrics file** under **Timing** to load a matching LRC or YRC file. Enhanced LRC and YRC can supply individual word timings. Luma estimates the word timing for line-only files.
 
 Luma looks lyrics up online by default. It sends the title, artist and duration of what is playing to LRCLIB, and the title and artist to NetEase if LRCLIB has no match. Browser media can also appear in Windows media controls, so its titles may be sent too. Turn this off with **Find lyrics online** under **General**; Luma remembers your choice.
 

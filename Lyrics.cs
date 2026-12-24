@@ -16,10 +16,49 @@ public partial class Player
     record Track(string Title, string Artist, double Duration);
     static string NormalizeName(string text) => Regex.Replace(text.ToLowerInvariant(), @"[^\p{L}\p{N}]", "");
     static bool Matches(Track track, string name, string artist, double length) =>
-        NormalizeName(name) == NormalizeName(track.Title) &&
-        (track.Artist == "" || NormalizeName(artist) == NormalizeName(track.Artist) ||
-         Regex.Split(track.Artist, @"[,;]| feat\. ", RegexOptions.IgnoreCase).Any(a => NormalizeName(a) == NormalizeName(artist))) &&
+        (NormalizeName(name) == NormalizeName(track.Title) || NormalizeName(BareTitle(name)) is { Length: > 0 } bare && bare == NormalizeName(BareTitle(track.Title))) &&
+        (track.Artist == "" || NormalizeName(artist) == NormalizeName(track.Artist) || Artists(track.Artist).Select(NormalizeName).Intersect(Artists(artist).Select(NormalizeName)).Any(x => x != "")) &&
         (track.Duration <= 0 || Math.Abs(track.Duration - length) <= 5);
+    /// <summary>A title without its guests and without what only describes the recording. "Remix", "Live" and the like stay: those are other songs.</summary>
+    static string BareTitle(string title)
+    {
+        const string extra = @"(?:feat\.?|ft\.?|featuring|with|prod\.?)\s[^()\[\]]*|(?:official\s*)?(?:hd\s*|4k\s*)?(?:music\s*|lyrics?\s*)?(?:video|audio|visuali[sz]er|lyrics?)(?:\s*(?:hd|4k))?|official|hd|hq|4k|explicit|(?:\d{4}\s*)?(?:digital\s*)?remaster(?:ed)?(?:\s*\d{4})?(?:\s*version)?";
+        string bare = Regex.Replace(title, @"\s*[(\[]\s*(?:" + extra + @")\s*[)\]]", "", RegexOptions.IgnoreCase);
+        bare = Regex.Replace(bare, @"\s+(?:feat\.|ft\.|featuring)\s.*$|\s+-\s+(?:\d{4}\s*)?(?:digital\s*)?remaster(?:ed)?(?:\s*\d{4})?(?:\s*version)?\s*$", "", RegexOptions.IgnoreCase).Trim();
+        return bare == "" ? title : bare;
+    }
+    static string[] Artists(string names) => Regex.Split(names, @"\s*[,;&•×]\s*|\s+(?:feat\.?|ft\.?|featuring|x|and)\s+", RegexOptions.IgnoreCase).Where(x => x.Trim() != "").ToArray();
+    /// <summary>What to ask the lyric sites for, best first. A music video may carry the artist in its title and be signed by a channel.</summary>
+    static Track[] Asked(Track track, bool browser)
+    {
+        string by = browser ? Regex.Replace(track.Artist, @"\s+-\s+Topic$|\s*VEVO$", "", RegexOptions.IgnoreCase) : track.Artist; var asked = new System.Collections.Generic.List<Track> { track with { Title = BareTitle(track.Title), Artist = by } };
+        if (Artists(by) is { Length: > 1 } several) asked.Add(asked[0] with { Artist = several[0] });
+        if (browser && Regex.Match(asked[0].Title, @"^(.+?)\s+[-–—]\s+(.+)$") is { Success: true } parts) asked.Add(track with { Title = BareTitle(parts.Groups[2].Value.Trim('"', '“', '”', ' ')), Artist = parts.Groups[1].Value });
+        return asked.Distinct().ToArray();
+    }
+
+    // ---- players -------------------------------------------------------------------------------------------------
+    string album = "", youTubeMusicIn = ""; DateTime soughtYouTubeMusic;
+    static bool Has(string id, params string[] names) => names.Any(x => id.Contains(x, StringComparison.OrdinalIgnoreCase));
+    static bool IsSpotify(string id) => Has(id, "Spotify");
+    /// <summary>The site opened or installed as an app, whose name Windows cuts short, or one of the desktop apps made around it.</summary>
+    static bool IsYouTubeMusic(string id) => Has(id, "music.yout", "cinhimbnkk", "youtube-music", "youtubemusic", "youtube music", "ytmdesktop");
+    static bool IsBrowser(string id) => IsYouTubeMusic(id) || Has(id, "Chrome", "MSEdge", "Firefox", "308046B0AF4A39CB", "Brave", "Opera", "Vivaldi", "Chromium");
+    /// <summary>In an ordinary tab only the window's caption says that it is YouTube Music. Once seen, it counts until another player takes over.</summary>
+    void FindYouTubeMusic()
+    {
+        string id = watched?.SourceAppUserModelId ?? ""; if (id == "") return; if (youTubeMusicIn != "" && youTubeMusicIn != id) youTubeMusicIn = "";
+        if (youTubeMusicIn == id || !IsBrowser(id)) return; if (IsYouTubeMusic(id)) { youTubeMusicIn = id; return; }
+        if ((DateTime.UtcNow - soughtYouTubeMusic).TotalSeconds < 2) return; soughtYouTubeMusic = DateTime.UtcNow;
+        EnumWindows((window, _) =>
+        {
+            caption.Clear(); if (!IsWindowVisible(window) || GetWindowText(window, caption, 512) == 0) return true; string text = caption.ToString();
+            if (!text.Contains("YouTube Music", StringComparison.Ordinal) || title != "" && !text.Contains(title, StringComparison.OrdinalIgnoreCase)) return true;
+            youTubeMusicIn = id; return false;
+        }, IntPtr.Zero);
+    }
+    /// <summary>YouTube Music reports its adverts like songs, but without an album. Nothing this short in a browser is worth asking the lyric sites about.</summary>
+    static bool ShortClip(string id, string album, double length) => IsBrowser(id) && album == "" && length is > 0 and <= 65;
     static Cue[] ParseYrc(string text) =>
         Regex.Matches(text, @"(?m)^\[(\d{1,9}),\d+\](.*)$")
             .Select(m => new Cue(int.Parse(m.Groups[1].Value) / 1000.0,
@@ -138,10 +177,11 @@ public partial class Player
         if (title == "") { message = "Play a song to get started"; return; }
         pending?.Cancel();
         if (Recall(LyricsFolder, new Track(title, artist, duration)) is { Length: > 0 } known) { cues = known; return; }
+        string player = watched?.SourceAppUserModelId ?? ""; if (ShortClip(player, album, duration)) { cues = []; message = "Waiting for the song"; detail = "This looks like an advert or a short clip."; return; }
         if (!online) { message = "Open an LRC file or turn on lookup"; return; }
         using var source = new CancellationTokenSource();
         pending = source;
-        var track = new Track(title, artist, duration);
+        var track = new Track(title, artist, duration); var asked = Asked(track, IsBrowser(player));
         message = "Finding synced lyrics…";
         string[] status = new string[2];
         try
@@ -151,8 +191,8 @@ public partial class Player
                 detail = i == 0 ? "Checking LRCLIB" : "Checking NetEase";
                 try
                 {
-                    var rows = await (i == 0 ? Library(track, source.Token) : NetEase(track, source.Token));
-                    if (id != version) return;
+                    Cue[] rows = [];
+                    foreach (var ask in asked) { rows = await (i == 0 ? Library(ask, source.Token) : NetEase(ask, source.Token)); if (id != version) return; if (rows.Length > 0) break; }
                     if (rows.Length > 0) { cues = rows; Keep(LyricsFolder, track, rows); return; }
                     status[i] = "no timed match";
                 }
@@ -171,8 +211,39 @@ public partial class Player
         finally { if (pending == source) pending = null; }
     }
 
+    /// <summary>Asks the lyric sites for songs named the way YouTube Music and Spotify name them. Run by the release build, whose network does not block the sites.</summary>
+    static async Task<string> TryLookups()
+    {
+        var report = new System.Text.StringBuilder();
+        foreach (var (name, by, length) in new[] { ("Everybody Wants To Rule The World", "Tears For Fears", 251d), ("Together Forever", "Rick Astley", 206), ("Under Pressure (Remastered 2011)", "Queen & David Bowie", 249), ("Titanium (feat. Sia)", "David Guetta", 245), ("Rick Astley - Never Gonna Give You Up (Official Video)", "RickAstleyVEVO", 213), ("Make This Your Best Summer Yet", "FNB SA", 30) })
+        {
+            var asked = Asked(new Track(name, by, length), true); string line = name + " | " + by + ":";
+            foreach (var (site, ask) in new (string, Func<Track, CancellationToken, Task<Cue[]>>)[] { ("LRCLIB", Library), ("NetEase", NetEase) })
+            {
+                string found = "none";
+                try { using var limit = new CancellationTokenSource(25000); foreach (var x in asked) if (await ask(x, limit.Token) is { Length: > 0 } rows) { found = rows.Length + " lines"; break; } }
+                catch (Exception e) { found = e.GetType().Name; }
+                line += $" {site} {found};";
+            }
+            report.AppendLine(line);
+        }
+        return report.ToString();
+    }
+    static bool TestNames()
+    {
+        bool Bare(string a, string b) => BareTitle(a) == b;
+        return Bare("Sorry (feat. A, B & C)", "Sorry") && Bare("Song (Official Music Video)", "Song") && Bare("Song [Official Video HD]", "Song") && Bare("Song (Lyrics)", "Song") && Bare("Song - Remastered 2011", "Song") && Bare("Song (2011 Remaster)", "Song") &&
+            Bare("Song (Remix)", "Song (Remix)") && Bare("Song (Live)", "Song (Live)") && Bare("(Official Video)", "(Official Video)") && Bare("Video Games", "Video Games") && Bare("Stay With Me", "Stay With Me") &&
+            Matches(new("Song (feat. B)", "A, B & C", 200), "Song", "A", 202) && Matches(new("Song", "Simon & Garfunkel", 200), "Song", "Simon & Garfunkel", 200) && !Matches(new("Song", "A", 200), "Song (Remix)", "A", 200) && !Matches(new("Song", "A & B", 200), "Song", "C & D", 200) &&
+            Asked(new("Rick Astley - Never Gonna Give You Up (Official Video)", "RickAstleyVEVO", 213), true).Contains(new Track("Never Gonna Give You Up", "Rick Astley", 213)) && Asked(new("Song - Live", "A", 200), false).Length == 1 &&
+            ShortClip("Chrome", "", 30) && !ShortClip("Chrome", "Album", 30) && !ShortClip("Chrome", "", 200) && !ShortClip("Spotify.exe", "", 30) &&
+            Follows("", "x") && Follows("Spotify", "Spotify.exe") && !Follows("Spotify", "Chrome") && Follows(YouTubeMusic, "MSEdge") && !Follows(YouTubeMusic, "vlc.exe") && Follows("vlc.exe", "vlc.exe") &&
+            IsYouTubeMusic("Chrome.music.youtcom_/watch.prof.Default") && !IsYouTubeMusic("Chrome") && IsBrowser("Chrome") && !IsBrowser("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify");
+    }
+
     static bool TestProviders()
     {
+        if (!TestNames()) return false;
         var t = new Track("Test", "Artist", 180);
         var lib = JsonSerializer.Deserialize<JsonElement>("""[{"trackName":"Test","artistName":"Artist","duration":181,"syncedLyrics":"[00:01]sample"}]""");
         var net = JsonSerializer.Deserialize<JsonElement>("""{"code":200,"result":{"songs":[{"name":"Test","artists":[{"name":"Artist"}],"duration":180000,"id":22}]}}""");

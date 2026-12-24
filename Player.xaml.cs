@@ -67,6 +67,7 @@ public partial class Player : Window
             p.Opacity = 0;
             return app.Run(p);
         }
+        if (args.Contains("--lookup")) { File.WriteAllText(args.SkipWhile(x => x != "--lookup").Skip(1).FirstOrDefault() ?? "lookup.txt", Task.Run(TryLookups).Result); return 0; }
         if (args.Contains("--test"))
         {
             if (!TestProviders()) return 5;
@@ -105,23 +106,32 @@ public partial class Player : Window
         try
         {
             manager ??= await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-            var session = manager.GetSessions().Where(x => x.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing).OrderByDescending(x => x.SourceAppUserModelId.Contains("Spotify", StringComparison.OrdinalIgnoreCase)).FirstOrDefault() ?? manager.GetCurrentSession();
+            string chosen = prefs.Follow ??= ""; var listed = manager.GetSessions().Where(x => Follows(chosen, x.SourceAppUserModelId)).ToArray();
+            var session = listed.Where(x => x.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing).OrderByDescending(x => IsSpotify(x.SourceAppUserModelId) ? 2 : IsYouTubeMusic(x.SourceAppUserModelId) ? 1 : 0).FirstOrDefault();
+            if (session == null && !clock.IsRunning && watched is { } last && IsBrowser(last.SourceAppUserModelId) && Follows(chosen, last.SourceAppUserModelId) && !manager.GetSessions().Any(x => x.SourceAppUserModelId == last.SourceAppUserModelId))
+            {
+                // Between two songs a browser leaves Windows' list for a second and comes back as a new entry.
+                if (Holding()) return;
+            }
+            session ??= manager.GetCurrentSession() is { } current && Follows(chosen, current.SourceAppUserModelId) ? current : listed.FirstOrDefault();
             if (session == null)
             {
-                playing = changing = false; watched = null; began = heldSince = resumed = null;
+                playing = changing = false; watched = null; lost = null; began = heldSince = resumed = null;
                 if (!clock.IsRunning) { if (title != "") { Reset(); Cover.Background = null; } title = artist = ""; seconds = duration = 0; message = "Play a song to get started"; }
                 return;
             }
-            Watch(session);
+            Watch(session); FindYouTubeMusic();
             if (clock.IsRunning) return;
             // The position is read on its own, so a slow answer about the song never holds up the lyrics.
             var time = session.GetTimelineProperties();
+            // On its way out the entry is still listed for a moment, with nothing in it.
+            if (duration > 0 && IsBrowser(session.SourceAppUserModelId) && time.LastUpdatedTime.Year < 2000 && Holding()) return;
             var state = session.GetPlaybackInfo();
             double length = time.EndTime.TotalSeconds, at = time.Position.TotalSeconds;
             bool moving = playing;
             playing = state.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             if (playing)
-                at += Math.Max(0, (DateTimeOffset.Now - time.LastUpdatedTime).TotalSeconds) * (state.PlaybackRate ?? 1);
+                at += Since(time) * (state.PlaybackRate ?? 1);
             if (details == null || details.IsCompleted) details = Details(session);
             var paused = SpotifyPaused();
             if (paused == true)
@@ -134,7 +144,7 @@ public partial class Player : Window
             else
             {
                 if (heldSince != null) { heldSince = null; resumed = paused == false ? DateTimeOffset.Now : null; }
-                if (paused == false && !playing) { playing = true; at += Math.Max(0, (DateTimeOffset.Now - time.LastUpdatedTime).TotalSeconds); }
+                if (paused == false && !playing) { playing = true; at += Since(time); }
                 if (resumed is { } from && time.LastUpdatedTime < from) at = heldAt + (DateTimeOffset.Now - from).TotalSeconds; else resumed = null;
             }
             if (began is { } start)
@@ -152,7 +162,7 @@ public partial class Player : Window
                 began = null; duration = length; seconds = duration > 0 ? Math.Min(at, duration) : at; sincePoll.Restart(); Lookup(); return;
             }
             // A new length and a restart mean the next song has begun, so the old lyrics must not carry on over it.
-            bool next = title != "" && !local && !changing && Math.Abs(length - duration) > .5 && duration > 0 && at < 5, named = sinceTitle.Elapsed.TotalSeconds < 5;
+            bool next = title != "" && !local && !changing && Math.Abs(length - duration) > (IsSpotify(session.SourceAppUserModelId) ? .5 : 2) && duration > 0 && at < 5, named = sinceTitle.Elapsed.TotalSeconds < 5;
             if (at < 5 && seconds - at > 2) sinceRestart.Restart();
             duration = length; seconds = duration > 0 ? Math.Min(at, duration) : at; sincePoll.Restart();
             // When the name arrived before the length, look it up again with the right length.
@@ -162,23 +172,38 @@ public partial class Player : Window
         finally { busy = false; }
         if (again) { again = false; await Poll(); }
     }
-    GlobalSystemMediaTransportControlsSession? watched; bool again, changing; Task? details; DateTimeOffset? began; bool guessed; DateTimeOffset? heldSince, resumed; double heldAt; string titledBy = "";
+    GlobalSystemMediaTransportControlsSession? watched; bool again, changing; Task? details; DateTime? lost; DateTimeOffset? began; bool guessed; DateTimeOffset? heldSince, resumed; double heldAt; string titledBy = "";
     readonly Stopwatch sinceTitle = Stopwatch.StartNew(), sinceChange = new(), sinceRestart = new();
+    static double Since(GlobalSystemMediaTransportControlsSessionTimelineProperties time) => time.LastUpdatedTime.Year < 2000 ? 0 : Math.Max(0, (DateTimeOffset.Now - time.LastUpdatedTime).TotalSeconds);
+    /// <summary>Keeps the lyrics where they are for up to three seconds while a browser is between two songs.</summary>
+    bool Holding()
+    {
+        if (lost == null) { lost = DateTime.UtcNow; if (playing) seconds += sincePoll.Elapsed.TotalSeconds; if (duration > 0) seconds = Math.Min(seconds, duration); sincePoll.Restart(); playing = false; }
+        return (DateTime.UtcNow - lost.Value).TotalSeconds < 3;
+    }
     async Task Details(GlobalSystemMediaTransportControlsSession session)
     {
         try
         {
             var props = await session.TryGetMediaPropertiesAsync();
             if (clock.IsRunning || watched?.SourceAppUserModelId != session.SourceAppUserModelId) return;
+            if (props.Title == "" && IsBrowser(session.SourceAppUserModelId)) return;
             // Two versions of a song can share a name, so after a while the same name counts as the new song.
             if (props.Title == title && props.Artist == artist && !(changing && sinceChange.Elapsed.TotalSeconds > 15)) return;
             bool waiting = local && title == "";
             // Sometimes the position restarts before the name changes; then it already belongs to the new song.
             bool restarted = sinceRestart.IsRunning && sinceRestart.Elapsed.TotalSeconds < 12 && sinceRestart.Elapsed < sinceTitle.Elapsed;
-            // After a skip Spotify names the new song at once but reports its position and length seconds later.
-            bool early = title != "" && titledBy == session.SourceAppUserModelId && playing && !changing && (began != null || !restarted) && !waiting;
+            // After a skip Spotify names the new song at once but reports its position and length seconds later. Browsers send all of it together, once.
+            bool prompt = !IsSpotify(session.SourceAppUserModelId), early = !prompt && title != "" && titledBy == session.SourceAppUserModelId && playing && !changing && (began != null || !restarted) && !waiting;
             resumed = null; heldAt = 0;
-            title = props.Title; artist = props.Artist; changing = false; sinceTitle.Restart(); titledBy = session.SourceAppUserModelId;
+            title = props.Title; artist = props.Artist; album = props.AlbumTitle ?? ""; changing = false; sinceTitle.Restart(); titledBy = session.SourceAppUserModelId;
+            if (prompt)
+            {
+                // The length was read before the name was, so it may still be the previous song's.
+                var time = session.GetTimelineProperties(); var state = session.GetPlaybackInfo(); duration = time.EndTime.TotalSeconds; seconds = time.Position.TotalSeconds;
+                if (state.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) seconds += Since(time) * (state.PlaybackRate ?? 1);
+                if (duration > 0) seconds = Math.Min(seconds, duration); sincePoll.Restart();
+            }
             if (early) { Reset(); guessed = false; began = DateTimeOffset.Now.AddSeconds(-.5); seconds = .5; duration = 0; sincePoll.Restart(); message = "Next song"; }
             else if (!waiting) { began = null; Reset(); Lookup(); }
             LoadCover(props); Draw();
@@ -188,7 +213,7 @@ public partial class Player : Window
     /// <summary>Follows play, pause, seek and song changes as Windows reports them. The timer stays as a fallback.</summary>
     void Watch(GlobalSystemMediaTransportControlsSession session)
     {
-        if (watched?.SourceAppUserModelId == session.SourceAppUserModelId) return;
+        if (watched?.SourceAppUserModelId == session.SourceAppUserModelId && lost == null) return; lost = null;
         if (watched != null) { watched.PlaybackInfoChanged -= Changed; watched.TimelinePropertiesChanged -= Changed; watched.MediaPropertiesChanged -= Changed; }
         watched = session;
         session.PlaybackInfoChanged += Changed; session.TimelinePropertiesChanged += Changed; session.MediaPropertiesChanged += Changed;
