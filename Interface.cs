@@ -72,7 +72,7 @@ public partial class Player
             Line.Text = "Lyrics unavailable";
             Next.Text = message == NetworkBlocks ? NetworkBlocks + ". Songs you’ve played before still work, or open an LRC file." : detail;
         }
-        UpdateViews(lyrics); UpdateSource();
+        UpdateViews(lyrics); UpdateSource(); UpdatePanel();
         if (last != Line.Text)
         {
             last = Line.Text;

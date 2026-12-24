@@ -212,11 +212,11 @@ public partial class Player
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput info);
     [DllImport("user32.dll", SetLastError = true)] static extern bool LockWorkStation();
     static uint InputTime() { var x = new LastInput { Size = 8 }; GetLastInputInfo(ref x); return x.Time; }
-    uint curtainInput; DateTime curtainShown; bool lifting, idleSpent;
+    uint curtainInput; DateTime curtainShown, curtainStill; bool lifting, idleSpent, curtainReady;
     void ShowCurtain()
     {
         if (curtain.Count > 0) return;
-        lifting = false; curtainShown = DateTime.UtcNow;
+        lifting = curtainReady = false; curtainShown = curtainStill = DateTime.UtcNow; curtainInput = InputTime();
         foreach (var screen in Forms.Screen.AllScreens.OrderBy(x => x.Primary))
         {
             var scene = new Vista(); scene.Lyrics.Host = this;
@@ -257,8 +257,12 @@ public partial class Player
         }
         clockFace!.Text = DateTime.Now.ToString("t"); clockDate!.Text = DateTime.Now.ToString("dddd, d MMMM");
         nowTitle!.Text = title; nowArtist!.Text = artist; nowCover!.Background = Cover.Background; nowCover.Visibility = Cover.Background == null ? Visibility.Collapsed : Visibility.Visible;
-        // The click or key that opened the view is still settling for a moment.
-        if ((DateTime.UtcNow - curtainShown).TotalSeconds < .9) curtainInput = input;
+        // The hand that opened the view is often still on the mouse. Wait for a still second, though never longer than five.
+        if (!curtainReady)
+        {
+            if (input != curtainInput) { curtainInput = input; curtainStill = DateTime.UtcNow; }
+            curtainReady = (DateTime.UtcNow - curtainStill).TotalSeconds > 1 || (DateTime.UtcNow - curtainShown).TotalSeconds > 5;
+        }
         else if (input != curtainInput) LiftCurtain();
     }
     void LiftCurtain()
