@@ -116,13 +116,14 @@ public partial class Player
                 if (!await Task.Run(() => Genuine(StagedFile, update))) { File.Delete(StagedFile); Noted("The download did not match its checksum, so it was discarded"); return; }
             }
             if (!await Healthy(StagedFile, update.Version)) { File.Delete(StagedFile); Noted($"Version {update.Version} does not start on this PC, so Luma stayed on {Current}"); return; }
-            staged = update; Noted($"Version {update.Version} is ready. It installs when you quit Luma."); BuildMenu();
+            staged = update; Noted($"Version {update.Version} is ready. It installs when you exit Luma."); BuildMenu();
+            tray?.ShowBalloonTip(6000, $"Luma {update.Version} is ready", "Right-click Luma's icon by the clock and choose Restart to update, or it installs when you exit.", System.Windows.Forms.ToolTipIcon.None);
         }
         catch (UnauthorizedAccessException) { Noted("Luma can't write to its own folder. Move it somewhere like Documents to get updates."); }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or JsonException or KeyNotFoundException or InvalidOperationException or System.ComponentModel.Win32Exception) { Noted("Couldn't update just now. Luma will try again later."); }
         finally { updating = false; }
     }
-    void RestartToUpdate() { restarting = true; Close(); }
+    void RestartToUpdate() { restarting = true; Leave(); }
     /// <summary>Runs once every window is closed.</summary>
     void FinishUpdate()
     {
@@ -144,7 +145,7 @@ public partial class Player
         if (!mine) knock.Set();
         return mine;
     }
-    void AnswerKnocks() => ThreadPool.RegisterWaitForSingleObject(knock!, (_, _) => Dispatcher.BeginInvoke(RestorePlayer), null, -1, false);
+    void AnswerKnocks() => ThreadPool.RegisterWaitForSingleObject(knock!, (_, _) => Dispatcher.BeginInvoke(OpenLuma), null, -1, false);
 
     static bool TestUpdates()
     {

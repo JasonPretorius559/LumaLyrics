@@ -34,11 +34,11 @@ Both are under **Screen** and in the notification area menu.
 
 The backdrop for both can be the style's colours, the album art, a picture of yours or a plain colour you choose.
 
-**Reset desktop**, under **Screen** and in the notification area menu, turns off the wallpaper and overlay and shows your own desktop again. **Exit Luma** in the same menu closes the app and restores the desktop too, but keeps your settings for next time. Windows 11 may keep the Luma icon behind the **^** arrow beside the clock; drag it onto the taskbar to keep it in view.
+**Reset desktop**, under **Screen** and in the notification area menu, turns off the wallpaper and overlay and shows your own desktop again. Closing Luma's window leaves it running in the notification area; click the icon to open it again. **Exit Luma** in the icon's menu closes the app and restores the desktop too, but keeps your settings for next time. Windows 11 may keep the Luma icon behind the **^** arrow beside the clock; drag it onto the taskbar to keep it in view.
 
 ## Updates
 
-Luma checks this repository's GitHub releases shortly after it starts and every six hours. A new version is downloaded in the background, compared with the SHA-256 checksum GitHub publishes for it, and started once out of sight to make sure it works on your PC. It is swapped in when you quit, or straight away with **Restart to update** in the notification area menu. Downloads wait while you are on a metered connection. Turn this off under **Sync**, **Updates**. The check sends GitHub nothing but Luma's version number.
+Luma checks this repository's GitHub releases shortly after it starts and every six hours. A new version is downloaded in the background, compared with the SHA-256 checksum GitHub publishes for it, and started once out of sight to make sure it works on your PC. A notification says when it is ready. It is swapped in when you choose **Exit Luma**, or straight away with **Restart to update** in the notification area menu. Downloads wait while you are on a metered connection. Turn this off under **Sync**, **Updates**. The check sends GitHub nothing but Luma's version number.
 
 ## Customize
 

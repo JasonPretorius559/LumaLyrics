@@ -43,6 +43,7 @@ public partial class Player
         public bool Wallpaper { get; set; }
         public int Backdrop { get; set; }
         public string Picture { get; set; } = "";
+        public bool TrayTold { get; set; }
         public string Fill { get; set; } = "#17151F";
         public bool IdleStart { get; set; }
         public double IdleMinutes { get; set; } = 5;
@@ -141,7 +142,10 @@ public partial class Player
         saveTimer.Tick += (_, _) => SaveSettings();
         timer.Tick += (_, _) => { Tune(); WatchWalls(); WatchCurtain(); Pace(); };
         tray = new Forms.NotifyIcon { Icon = AppIcon(), Text = "Luma Lyrics", Visible = true };
-        tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) RestorePlayer(); };
+        tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) OpenLuma(); };
+        tray.BalloonTipClicked += (_, _) => OpenLuma();
+        Closing += (_, e) => { if (leaving) return; e.Cancel = true; fromGallery = false; Tuck(); };
+        Application.Current.SessionEnding += (_, _) => leaving = true;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged; Microsoft.Win32.SystemEvents.SessionSwitch += SessionChanged; System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += NetworkChanged;
         Loaded += (_, _) => Apply(true);
         Closed += (_, _) =>
@@ -210,9 +214,13 @@ public partial class Player
             prefs = new(); if (!prefs.Online) return 21;
             ReadSettings(); if (prefs.Wallpaper || prefs.Overlay || prefs.Online || prefs.Backdrop != 3 || prefs.Fill != "#204060") return 22;
             returnToPlayer = true; studio.Close(); if (!IsVisible || studio != null) return 18;
+            prefs.TrayTold = true; Close(); if (IsVisible || exiting) return 23;
+            OpenLuma(); if (!IsVisible) return 24;
+            Options(this, new RoutedEventArgs()); studio!.Close(); if (IsVisible || studio != null || exiting) return 25;
+            OpenLuma(); if (studio == null) return 26;
             return 0;
         }
-        finally { Close(); File.Delete(SettingsPath); }
+        finally { Leave(); File.Delete(SettingsPath); }
     }
     void RestorePlayer() { if (studio != null) { if (studio.WindowState == WindowState.Minimized) studio.WindowState = WindowState.Normal; studio.Activate(); return; } Show(); WindowState = WindowState.Normal; Activate(); }
     /// <summary>Takes everything of Luma's off the desktop, and keeps it off until it is turned on again.</summary>
@@ -221,12 +229,24 @@ public partial class Player
         prefs.Wallpaper = prefs.Overlay = false;
         DropCurtain(false); Apply(true); RefreshStudio(); RepaintDesktop(); SaveSettings();
     }
+    bool leaving, fromGallery;
+    /// <summary>Closing a window leaves Luma running in the notification area. Only Exit, an update or Windows shutting down ends it.</summary>
+    void Tuck()
+    {
+        Hide(); Pace();
+        if (prefs.TrayTold) return;
+        prefs.TrayTold = true; saveTimer.Stop(); saveTimer.Start();
+        tray?.ShowBalloonTip(6000, "Luma is still running", "Click its icon by the clock to open it. Right-click the icon and choose Exit Luma to close it.", Forms.ToolTipIcon.None);
+    }
+    void Leave() { leaving = true; Close(); }
+    /// <summary>Brings back whichever window was closed last.</summary>
+    void OpenLuma() { if (studio == null && !IsVisible && fromGallery) Options(this, new RoutedEventArgs()); else RestorePlayer(); }
     void BuildMenu()
     {
         if (tray == null) return;
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open Luma", null, (_, _) => RestorePlayer());
-        menu.Items.Add("Customize…", null, (_, _) => { RestorePlayer(); Options(this, new RoutedEventArgs()); });
+        menu.Items.Add("Open Luma", null, (_, _) => OpenLuma());
+        menu.Items.Add("Customize…", null, (_, _) => Options(this, new RoutedEventArgs()));
         menu.Items.Add(prefs.Show ? "Hide lyrics" : "Show lyrics", null, (_, _) => { prefs.Show = !prefs.Show; RefreshStudio(); Apply(true); });
         menu.Items.Add(prefs.Overlay ? "Disable overlay" : "Enable overlay", null, (_, _) => { prefs.Overlay = !prefs.Overlay; RefreshStudio(); Apply(true); });
         menu.Items.Add(prefs.Wallpaper ? "Stop lyric wallpaper" : "Lyric wallpaper", null, (_, _) => { prefs.Wallpaper = !prefs.Wallpaper; RefreshStudio(); Apply(true); });
@@ -237,7 +257,7 @@ public partial class Player
         menu.Items.Add(new Forms.ToolStripSeparator());
         if (staged != null) menu.Items.Add($"Restart to update to {staged.Version}", null, (_, _) => RestartToUpdate());
         menu.Items.Add("Reset desktop", null, (_, _) => ResetDesktop()).ToolTipText = "Turn off the wallpaper and overlay, and show your own desktop again";
-        menu.Items.Add("Exit Luma", null, (_, _) => Close()).ToolTipText = "Close Luma and show your own desktop again";
+        menu.Items.Add("Exit Luma", null, (_, _) => Leave()).ToolTipText = "Close Luma and show your own desktop again";
         var old = tray.ContextMenuStrip; tray.ContextMenuStrip = menu;
         if (old != null) Dispatcher.BeginInvoke(new Action(old.Dispose));
     }

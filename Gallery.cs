@@ -335,7 +335,7 @@ public partial class Player
         studio.Closed += (_, _) =>
         {
             studio = null; saveNotice = null; page = null; sample = null; scroll = null; nav = [];
-            if (returnToPlayer) RestorePlayer(); else if (desktop && !exiting) Close();
+            if (returnToPlayer) RestorePlayer(); else if (desktop && !exiting) { fromGallery = true; Tuck(); }
         };
         RefreshStudio(); UpdateSource();
         Hide(); studio.Show(); studio.Activate();
