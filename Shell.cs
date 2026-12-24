@@ -474,6 +474,33 @@ public partial class Player
         var bmp = new RenderTargetBitmap((int)width, (int)height, 96, 96, PixelFormats.Pbgra32); bmp.Render(root);
         var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bmp)); using var file = File.Create(name + ".png"); png.Save(file);
     }
+    /// <summary>Draws every look, large and small, with the kind of lyrics real songs come with: pauses, single words, other scripts, lines at the same moment.</summary>
+    string TestDrawing()
+    {
+        string[] songs =
+        [
+            "[00:01]First line of it\n[00:03]\n[00:05]Back again\n[00:07]   \n[00:09]Last one", "[00:00]\n[00:02]\n[00:04]One\n[00:06]", "[00:02]", "[00:02]Oh", "[00:01]Oh\n[00:03]Fire\n[00:05]Oh\n[00:07]I",
+            "[00:01]...\n[00:02]♪\n[00:03]?!\n[00:04]- (yeah) -\n[00:05]\"\"", "[00:01]Same\n[00:01]Same\n[00:01]\n[00:01]Same\n[00:05]Same", "[00:01]🔥 love 👩‍👩‍👧 rain\n[00:03]❤️\n[00:05]love love love fire",
+            "[00:01]حبيبي يا نور العين\n[00:04]夜に駆ける、君と\n[00:07]사랑해 baby\n[00:09]Über naïve e\u0301",
+            "[00:01]" + string.Join(" ", Enumerable.Repeat("everlasting", 40)) + "\n[00:05]" + new string('W', 90) + "\n[00:09]a b c d e f g h i j k l m n o p q r s t u v w x y z", "[00:01]<00:01.0>Word <00:01.5> <00:02.0>by<00:02.5> word\n[00:04]<00:04.0> <00:04.5>\n[00:06]End"
+        ];
+        double[] times = [0, .5, 1.02, 1.6, 2.5, 3.3, 4.1, 5.2, 6.4, 7.7, 9.3, 14]; var was = (prefs.Style, prefs.Context, prefs.Words, prefs.Motion, prefs.Align, cues, duration, playing); playing = true;
+        (LyricView View, Size Size)[] views = [(new() { Host = this, Live = true }, new(290, 168)), (new() { Host = this, Sample = true }, new(900, 420)), (new() { Host = this, Overlay = true }, new(1000, 90)), (new() { Host = this, Wall = true }, new(1536, 432))];
+        try
+        {
+            foreach (var look in Looks) for (int i = 0; i < songs.Length; i++)
+            {
+                prefs.Style = look.Name; prefs.Context = i % 2 == 0; prefs.Words = i % 3 != 0; prefs.Motion = i % 5 != 4; prefs.Align = i % 3; cues = Parse(songs[i]); duration = i % 4 == 3 ? 0 : 12;
+                foreach (var (view, size) in views)
+                {
+                    if (view.Live) view.Tile = look.Name; view.Measure(size); view.Arrange(new Rect(size));
+                    foreach (double at in times) { frozen = at; LyricView.Fault = null; view.Redraw(); if (LyricView.Fault is { } e) return $"{look.Name}, song {i + 1}, {size.Width} wide, at {at}: {e}"; }
+                }
+            }
+            return "";
+        }
+        finally { (prefs.Style, prefs.Context, prefs.Words, prefs.Motion, prefs.Align, cues, duration, playing) = was; frozen = null; }
+    }
     /// <summary>Writes a strip of frames per look, so timing can be checked without a screen recording. Reports the time spent building a frame.</summary>
     void MotionTest(string[] only)
     {

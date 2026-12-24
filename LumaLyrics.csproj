@@ -7,7 +7,7 @@
 <!-- For Share.cs, which talks to Windows' compositor. -->
 <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 <!-- Raise this to publish a release: see .github/workflows/release.yml -->
-<Version>2.6.0</Version>
+<Version>2.6.1</Version>
 <ApplicationIcon>docs/luma.ico</ApplicationIcon>
 <ApplicationManifest>app.manifest</ApplicationManifest>
 <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

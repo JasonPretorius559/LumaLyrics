@@ -74,6 +74,7 @@ public partial class Player : Window
             if (!TestUpdates()) return 9;
             if (!TestPace()) return 10;
             if (!TestLooks() || !TestCode()) return 11;
+            if (p.TestDrawing() is { Length: > 0 } wrong) { File.WriteAllText("drawing.log", wrong); return 13; }
             if (!Emoji.Test()) return 12;
             var enhanced = Parse("[00:01]<00:01.0>first <00:02.25>second<00:03.0>").Single();
             if (enhanced.Text != "first second" || enhanced.Words?.Length != 2 || enhanced.Words[1].Start != 2.25) return 6;
@@ -84,10 +85,20 @@ public partial class Player : Window
             p.Fold(null!, null!); p.Fold(null!, null!); p.Close(); return ok ? 0 : 2;
         }
         if (!FirstCopy(args.Contains("--updated"))) return 0;
+        // Anything unforeseen is written down and the music goes on. Something that keeps failing without a break still ends the app, rather than leaving it stuck.
+        reporting = true; app.DispatcherUnhandledException += (_, e) => { Report(e.Exception); if ((DateTime.UtcNow - faultsFrom).TotalSeconds > 10) { faultsFrom = DateTime.UtcNow; faults = 0; } e.Handled = ++faults < 50; };
         Emoji.Warm(); p.StartDesktop(); p.StartUpdates(); p.AnswerKnocks();
         // The floating player stays unopened until it is asked for. Hiding it while Windows was still showing it left an empty window behind.
         app.MainWindow = p; app.Startup += (_, _) => { p.Draw(); p.timer.Start(); p.Apply(true); p.OpenShell(); };
         int code = app.Run(); p.FinishUpdate(); return code;
+    }
+    static bool reporting; static int faults; static DateTime faultsFrom, reported;
+    /// <summary>Keeps the last problem in a file beside the settings, on this PC only.</summary>
+    internal static void Report(Exception e)
+    {
+        if (!reporting || (DateTime.UtcNow - reported).TotalSeconds < 5) return; reported = DateTime.UtcNow;
+        try { var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LumaLyrics"); Directory.CreateDirectory(folder); File.WriteAllText(Path.Combine(folder, "last-problem.txt"), $"Luma {Current}, {DateTime.Now:yyyy-MM-dd HH:mm:ss}{Environment.NewLine}{e}"); }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
     }
     public Player()
     {

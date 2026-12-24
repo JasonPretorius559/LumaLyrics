@@ -78,6 +78,15 @@ public partial class Player
         score.Wait(i);
     }
 
+    readonly Dictionary<(double, double, Typeface), double> even = new(); Cue[]? evenFor;
+    /// <summary>One size at which every line of the song fits a card. Worked out once per song: a real one has far more lines than the demo, and pauses between them without any words.</summary>
+    double Even(Cue[] rows, double size, double inner, Typeface face, Func<Word[], double> fits)
+    {
+        if (evenFor != rows || even.Count > 40) { evenFor = rows; even.Clear(); }
+        if (even.TryGetValue((size, inner, face), out double known)) return known;
+        return even[(size, inner, face)] = rows.Select(x => Timings(x, x.Time + 4)).Where(x => x.Length > 0).Select(fits).DefaultIfEmpty(size).Min();
+    }
+
     (Cue[]? Rows, int Line, string Style, string Font, string Theme) prepared;
     /// <summary>Shapes the words of the next line between frames, so none of them holds up the frame it is first sung in.</summary>
     void Prepare(Cue[] rows, int line, Score score)
@@ -409,7 +418,7 @@ public partial class Player
         void Roll(Row r, double spacing, int reach, double small, double size, int lines, Way way)
         {
             double pad = Math.Max(6, w * .05), inner = w - pad * 2, slide = 0;
-            if (tile && lines == 1) size = rows.Min(x => Flow(Timings(x, x.Time + 4), size, inner, 1).Size);
+            if (tile && lines == 1) size = host.Even(rows, size, inner, face, x => Flow(x, size, inner, 1).Size);
             for (var (x, n) = ((Row?)r, 0); x != null && n < 4; x = Neighbour(x, -1), n++) slide += Ease.Settle(Age(x.Time), 8);
             for (int d = -reach - 1; d <= reach + 1; d++)
             {

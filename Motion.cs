@@ -261,7 +261,7 @@ public class LyricView : FrameworkElement
     internal DotField? Dots;
     /// <summary>Set when a frame must be shown whatever its fingerprint says.</summary>
     internal bool Fresh;
-    internal static int Drawn;
+    internal static int Drawn; internal static Exception? Fault;
     long mark, shown; int still;
     internal void Note(long x) => mark = (long)System.Numerics.BitOperations.RotateLeft((ulong)(mark ^ x) * 0x9E3779B97F4A7C15, 29);
     public LyricView()
@@ -323,7 +323,9 @@ public class LyricView : FrameworkElement
     internal void Redraw()
     {
         used = 0; mark = 17; Array.Clear(shownNow); Note((long)(ActualWidth * 8)); Note((long)(ActualHeight * 8)); var dc = new Layer(main.RenderOpen(), this);
-        if (ActualWidth > 10 && ActualHeight > 10) Host?.Paint(this, dc);
+        // One line that can't be drawn must never take the whole app down. The last good frame stays up instead.
+        try { if (ActualWidth > 10 && ActualHeight > 10) Host?.Paint(this, dc); }
+        catch (Exception e) { Fault = e; Player.Report(e); return; }
         for (int i = 0; i < under.Length; i++) if (!shownNow[i] && figures[i] != null) { figures[i] = null; under[i].CacheMode = null; using (under[i].RenderOpen()) { } }
         // A drawing only replaces the one on screen once it is closed.
         // Skipping single frames would break the even beat of a movement that is just coming to rest, so it has to be still for a moment first.
