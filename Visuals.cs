@@ -63,7 +63,7 @@ public partial class Player
         double gap = wall - driftAt; driftAt = wall; if (Moving) drift += Math.Clamp(gap, 0, .1); return drift;
     }
 
-    internal void Paint(LyricView view, DrawingContext dc)
+    internal void Paint(LyricView view, Layer dc)
     {
         // A card under the pointer plays along with the song when there is one.
         bool tile = view.Tile != null, demo = tile && !(view.Live && playing && cues.Length > 0) || view.Sample && cues.Length == 0;
@@ -81,7 +81,7 @@ public partial class Player
 
     sealed partial class Score
     {
-        readonly Player host; readonly LyricView view; readonly DrawingContext dc; readonly Preferences prefs;
+        readonly Player host; readonly LyricView view; readonly Layer dc; readonly Preferences prefs;
         readonly Cue[] rows; readonly double songEnd, now, t, w, h, cx, cy, fs, align;
         readonly string style; readonly bool tile, animate, compact;
         readonly Color fg, hi, muted;
@@ -90,7 +90,7 @@ public partial class Player
         readonly Stack<(Matrix, double)> saved = new();
         Matrix place = Matrix.Identity; double fade = 1;
 
-        public Score(Player host, LyricView view, DrawingContext dc, Cue[] rows, double songEnd, double now, double wall)
+        public Score(Player host, LyricView view, Layer dc, Cue[] rows, double songEnd, double now, double wall)
         {
             this.host = host; this.view = view; this.dc = dc; this.rows = rows; this.songEnd = songEnd; this.now = now; prefs = host.prefs;
             w = view.ActualWidth; h = view.ActualHeight; cx = w / 2; cy = h / 2;
@@ -270,6 +270,9 @@ public partial class Player
             }
         }
 
+        static Brush? shade;
+        static Brush Pool() { var b = new RadialGradientBrush(Color.FromArgb(120, 0, 0, 0), Colors.Transparent); b.GradientStops.Insert(1, new(Color.FromArgb(84, 0, 0, 0), .5)); b.Freeze(); return b; }
+
         // ---- scenes --------------------------------------------------------------------------------------------
         public void Draw(int i)
         {
@@ -281,8 +284,7 @@ public partial class Player
             else if (view.Overlay)
             {
                 // A feathered pool of shade keeps the type readable on bright windows without a visible box.
-                var shade = new RadialGradientBrush(Color.FromArgb(120, 0, 0, 0), Colors.Transparent); shade.GradientStops.Insert(1, new(Color.FromArgb(84, 0, 0, 0), .5)); shade.Freeze();
-                dc.DrawRectangle(shade, null, new Rect(0, 0, w, h));
+                dc.DrawRectangle(shade ??= Pool(), null, new Rect(0, 0, w, h));
             }
             var row = Get(i);
             // These handle the change of line themselves; the rest hand over with a short fade.

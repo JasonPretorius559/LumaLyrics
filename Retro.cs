@@ -21,6 +21,15 @@ public partial class Player
             dc.PushOpacity(Ease.Clamp(age / .1) * alpha * fade); dc.PushTransform(new MatrixTransform(m)); dc.DrawImage(picture, new Rect(-half, -half, size, size)); dc.Pop(); dc.Pop();
         }
 
+        static readonly Dictionary<(double, double, double, double), Geometry> shines = new();
+        static readonly Dictionary<(Shape, Matrix, (double, double, double, double)), Geometry> bends = new();
+        /// <summary>Bending is the same work until the word moves, so the words at rest are kept.</summary>
+        static Geometry Bent(Shape s, Matrix m, Func<Point, Point> lens, (double, double, double, double) glass)
+        {
+            m = new(Math.Round(m.M11, 4), 0, 0, Math.Round(m.M22, 4), Math.Round(m.OffsetX, 1), Math.Round(m.OffsetY, 1));
+            if (bends.TryGetValue((s, m, glass), out var held)) return held;
+            if (bends.Count > 60) bends.Clear(); return bends[(s, m, glass)] = s.Bend(m, lens);
+        }
         /// <summary>Words pass behind a glass lens. Their outlines are bent point by point, so letters bulge towards the middle.</summary>
         void Lens(Row r, int k, bool across)
         {
@@ -41,11 +50,11 @@ public partial class Player
                 var (d, row, j, shape, full) = near[n]; double rel = d + slide, far = Math.Abs(rel), alpha = Ease.Clamp((across ? 3.6 - far : 1.7 - far) / .7) * Ease.Lerp(1, .5, Ease.Clamp(far)); if (alpha <= 0) continue;
                 double a = Age(row, j), s = full * Ease.Lerp(1, across ? .66 : .55, Ease.Clamp(far)) / 100, x = across ? cx + centres[n] - camera : mx, y = across ? cy : cy + rel * ry * .74; if (x + shape.Width * s < 0 || x - shape.Width * s > w) continue;
                 var m = Matrix.Identity; m.Translate(-shape.Width / 2, 35); m.Scale(s, s); m.Translate(x, y);
-                double lit = a < 0 ? 0 : Ease.Clamp(a / .12) * (1 - Ease.Clamp(far)); dc.DrawGeometry(Ink(prefs.Words ? Ease.Mix(fg, hi, lit) : fg, alpha), null, shape.Bend(m, Glass));
+                double lit = a < 0 ? 0 : Ease.Clamp(a / .12) * (1 - Ease.Clamp(far)); dc.DrawGeometry(Ink(prefs.Words ? Ease.Mix(fg, hi, lit) : fg, alpha), null, Bent(shape, m, Glass, (mx, cy, rx, ry)));
                 if (far < .9 && !(d < 0 && Marked(near[Math.Min(n + 1, near.Length - 1)].Row.Words[near[Math.Min(n + 1, near.Length - 1)].Word].Text))) Icon(row.Words[j].Text, mx + rx * .74, cy - ry * .72, ry * .52, a, 1 - Ease.Clamp(far * 1.6));
             }
-            var shine = new StreamGeometry(); using (var o = shine.Open()) { o.BeginFigure(new(mx - rx * .8, cy - ry * .34), false, false); o.ArcTo(new(mx - rx * .3, cy - ry * .82), new(rx * .87, ry * .87), 0, false, SweepDirection.Clockwise, true, false); }
-            shine.Freeze(); dc.DrawGeometry(null, Line(glass, .5, Math.Max(2, h * .014)), shine);
+            if (!shines.TryGetValue((mx, cy, rx, ry), out var shine)) { if (shines.Count > 12) shines.Clear(); var arc = new StreamGeometry(); shines[(mx, cy, rx, ry)] = shine = arc; using (var o = arc.Open()) { o.BeginFigure(new(mx - rx * .8, cy - ry * .34), false, false); o.ArcTo(new(mx - rx * .3, cy - ry * .82), new(rx * .87, ry * .87), 0, false, SweepDirection.Clockwise, true, false); } arc.Freeze(); }
+            dc.DrawGeometry(null, Line(glass, .5, Math.Max(2, h * .014)), shine);
         }
 
         /// <summary>Short phrases, each with the emoji of its strongest word above it.</summary>

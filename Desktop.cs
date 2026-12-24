@@ -196,15 +196,18 @@ public partial class Player
     {
         // WPF can raise this more than once for the same frame.
         var at = ((RenderingEventArgs)e).RenderingTime; if (at == lastFrame || !Due(at)) return;
-        if (SampleMoves) { if (sample?.IsVisible == true) sample.InvalidateVisual(); hovered?.InvalidateVisual(); }
+        if (SampleMoves) { if (sample?.IsVisible == true) sample.Redraw(); hovered?.Redraw(); }
         if (!LyricsMove) return;
         if (StageView.IsVisible && WindowState != WindowState.Minimized)
         {
-            StageView.InvalidateVisual();
+            StageView.Redraw();
             if (duration > 0) Progress.Width = Math.Clamp(LiveTime() / duration, 0, 1) * Rail.ActualWidth;
         }
-        foreach (var view in Stages) view.InvalidateVisual();
+        foreach (var view in Stages) view.Redraw();
+        // Refreshes come less evenly while the picture rests. That is no sign of a slow PC.
+        if (LyricView.Drawn == drawnBefore) Calm(); drawnBefore = LyricView.Drawn;
     }
+    int drawnBefore;
     int DesktopTest()
     {
         SettingsPath = Path.Combine(Path.GetTempPath(), "luma-test-" + Guid.NewGuid() + ".json");

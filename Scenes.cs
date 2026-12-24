@@ -27,8 +27,8 @@ public partial class Player
         public Vista()
         {
             Background = Brushes.Black; ClipToBounds = true;
-            // The scene stands still behind the lyrics, so it is kept as one finished picture instead of being blended again every frame.
-            scene = new Grid { CacheMode = cache }; foreach (var x in new[] { back, front, shade }) scene.Children.Add(x);
+            // A dimmed scene is kept as one finished picture instead of being blended again every frame. One without dimming is a single picture already.
+            scene = new Grid(); foreach (var x in new[] { back, front, shade }) scene.Children.Add(x);
             Children.Add(scene); Children.Add(Lyrics);
             Loaded += (_, _) => cache.RenderAtScale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         }
@@ -38,7 +38,7 @@ public partial class Player
             back.Background = front.Background; front.Background = brush;
             // Keeping the picture finished while it changes would mean finishing it again on every frame, on every display.
             scene.CacheMode = null;
-            front.To(OpacityProperty, 1, back.Background == null ? 0 : .7, 0, null, () => { if (front.Background != brush) return; back.Background = null; scene.CacheMode = cache; }); shade.To(OpacityProperty, dim, .65);
+            front.To(OpacityProperty, 1, back.Background == null ? 0 : .7, 0, null, () => { if (front.Background != brush) return; back.Background = null; scene.CacheMode = dim > 0 ? cache : null; }); shade.To(OpacityProperty, dim, .65);
         }
     }
 

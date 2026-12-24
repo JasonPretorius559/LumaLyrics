@@ -142,42 +142,86 @@ sealed class Shape
     }
 }
 
+/// <summary>Passes drawing on to WPF and keeps a fingerprint of it, so a frame that looks the same as the last one is never sent to the graphics card.</summary>
+sealed class Layer(DrawingContext dc, LyricView view)
+{
+    public void Close() => dc.Close();
+    void Note(double x) => view.Note((long)Math.Round(x * 32));
+    void Note(Rect r) { Note(r.X); Note(r.Y); Note(r.Width); Note(r.Height); }
+    void Note(Point p) { Note(p.X); Note(p.Y); }
+    static long Same(object? x) => x == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(x);
+    static long Code(Color c) => (long)c.A << 24 | (long)c.R << 16 | (long)c.G << 8 | c.B;
+    void Note(Brush? b)
+    {
+        if (b is SolidColorBrush s) { view.Note(Code(s.Color)); return; }
+        if (b is not GradientBrush g) { view.Note(Same(b)); return; }
+        foreach (var stop in g.GradientStops) { view.Note(Code(stop.Color)); view.Note((long)(stop.Offset * 4096)); }
+        void At(Point p) { view.Note((long)(p.X * 4096)); view.Note((long)(p.Y * 4096)); }
+        if (g is LinearGradientBrush l) { At(l.StartPoint); At(l.EndPoint); } else if (g is RadialGradientBrush r) { At(r.Center); At(r.GradientOrigin); }
+    }
+    void Note(Pen? p) { if (p == null) { view.Note(1); return; } Note(p.Brush); Note(p.Thickness * 8); }
+    void Note(Geometry g) { if (g is RectangleGeometry r) { Note(r.Rect); Note(r.RadiusX); } else view.Note(Same(g)); }
+    public void PushTransform(MatrixTransform t)
+    {
+        if (!t.IsFrozen) t.Freeze(); var m = t.Matrix; view.Note(2);
+        view.Note((long)Math.Round(m.M11 * 32768)); view.Note((long)Math.Round(m.M12 * 32768)); view.Note((long)Math.Round(m.M21 * 32768)); view.Note((long)Math.Round(m.M22 * 32768)); Note(m.OffsetX); Note(m.OffsetY); dc.PushTransform(t);
+    }
+    public void PushOpacity(double x) { view.Note(3); view.Note((long)(x * 255)); dc.PushOpacity(x); }
+    public void PushClip(Geometry g) { if (g.CanFreeze) g.Freeze(); view.Note(4); Note(g); dc.PushClip(g); }
+    public void Pop() { view.Note(5); dc.Pop(); }
+    public void DrawGeometry(Brush? b, Pen? p, Geometry g) { if (g.CanFreeze) g.Freeze(); view.Note(6); Note(b); Note(p); Note(g); dc.DrawGeometry(b, p, g); }
+    public void DrawEllipse(Brush? b, Pen? p, Point c, double x, double y) { view.Note(7); Note(b); Note(p); Note(c); Note(x); Note(y); dc.DrawEllipse(b, p, c, x, y); }
+    public void DrawRectangle(Brush? b, Pen? p, Rect r) { view.Note(8); Note(b); Note(p); Note(r); dc.DrawRectangle(b, p, r); }
+    public void DrawRoundedRectangle(Brush? b, Pen? p, Rect r, double x, double y) { view.Note(9); Note(b); Note(p); Note(r); Note(x); dc.DrawRoundedRectangle(b, p, r, x, y); }
+    public void DrawLine(Pen p, Point a, Point b) { view.Note(10); Note(p); Note(a); Note(b); dc.DrawLine(p, a, b); }
+    public void DrawImage(ImageSource i, Rect r) { view.Note(11); view.Note(Same(i)); Note(r); dc.DrawImage(i, r); }
+    /// <summary>For pictures that are painted over in place.</summary>
+    public void DrawLiving(ImageSource i, Rect r) { view.Fresh = true; dc.DrawImage(i, r); }
+}
+
 public class LyricView : FrameworkElement
 {
     internal Player? Host;
     internal bool Sample, Overlay, Live, Wall;
     internal string? Tile;
-    readonly DrawingVisual[] soft = new DrawingVisual[7];
+    readonly DrawingVisual main = new(); readonly DrawingVisual[] soft = new DrawingVisual[7];
     int used, dirty;
     internal DotField? Dots;
+    /// <summary>Set when a frame must be shown whatever its fingerprint says.</summary>
+    internal bool Fresh;
+    internal static int Drawn;
+    long mark, shown; int still;
+    internal void Note(long x) => mark = (long)System.Numerics.BitOperations.RotateLeft((ulong)(mark ^ x) * 0x9E3779B97F4A7C15, 29);
     public LyricView()
     {
-        for (int i = 0; i < soft.Length; i++)
-        {
-            soft[i] = new DrawingVisual();
-            AddVisualChild(soft[i]);
-        }
+        AddVisualChild(main); for (int i = 0; i < soft.Length; i++) AddVisualChild(soft[i] = new DrawingVisual());
     }
-    protected override int VisualChildrenCount => soft.Length;
-    protected override Visual GetVisualChild(int index) => soft[index];
-    readonly (int Radius, DrawingContext Context)[] open = new (int, DrawingContext)[7];
+    protected override int VisualChildrenCount => soft.Length + 1;
+    protected override Visual GetVisualChild(int index) => index == 0 ? main : soft[index - 1];
+    /// <summary>The whole area takes the pointer. Painting something invisible for that would have Windows compose all of it again on every frame.</summary>
+    protected override HitTestResult HitTestCore(PointHitTestParameters at) => new PointHitTestResult(this, at.HitPoint);
+    readonly (int Radius, Layer Context)[] open = new (int, Layer)[7];
     /// <summary>A layer with a real blur, or null once this frame's few layers are taken. Words with much the same blur share one, which spares the graphics card.</summary>
-    internal DrawingContext? Soft(double radius)
+    internal Layer? Soft(double radius)
     {
         int key = Math.Clamp((int)Math.Round(radius), 1, 18); // wider blurs look much the same and cost far more
-        for (int i = 0; i < used; i++) if (open[i].Radius == key) return open[i].Context;
+        for (int i = 0; i < used; i++) if (open[i].Radius == key) { Note(20 + i); return open[i].Context; }
         if (used == soft.Length) return null;
-        var v = soft[used];
+        var v = soft[used]; Note(40 + key);
         if (v.Effect is not BlurEffect blur) v.Effect = new BlurEffect { RenderingBias = RenderingBias.Performance, Radius = key };
         else if (blur.Radius != key) blur.Radius = key;
-        open[used] = (key, v.RenderOpen()); return open[used++].Context;
+        open[used] = (key, new Layer(v.RenderOpen(), this)); return open[used++].Context;
     }
-    protected override void OnRender(DrawingContext dc)
+    protected override void OnRender(DrawingContext dc) { base.OnRender(dc); Redraw(); }
+    /// <summary>Draws the current moment. When nothing has changed since the last frame, that frame simply stays.</summary>
+    internal void Redraw()
     {
-        base.OnRender(dc);
-        used = 0;
-        dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+        used = 0; mark = 17; Note((long)(ActualWidth * 8)); Note((long)(ActualHeight * 8)); var dc = new Layer(main.RenderOpen(), this);
         if (ActualWidth > 10 && ActualHeight > 10) Host?.Paint(this, dc);
+        // A drawing only replaces the one on screen once it is closed.
+        // Skipping single frames would break the even beat of a movement that is just coming to rest, so it has to be still for a moment first.
+        still = mark == shown && !Fresh ? still + 1 : 0; if (still > 12) return;
+        shown = mark; Fresh = false; Drawn++; dc.Close();
         for (int i = 0; i < used; i++) open[i].Context.Close();
         for (int i = used; i < dirty; i++) { using (soft[i].RenderOpen()) { } soft[i].Effect = null; }
         dirty = used;
@@ -221,11 +265,11 @@ sealed class DotField
         if (a.IsEmpty) return b; if (b.IsEmpty) return a;
         int x = Math.Min(a.X, b.X), y = Math.Min(a.Y, b.Y); return new(x, y, Math.Max(a.X + a.Width, b.X + b.Width) - x, Math.Max(a.Y + a.Height, b.Y + b.Height) - y);
     }
-    public void Draw(DrawingContext dc)
+    public void Draw(Layer dc)
     {
         var area = Join(painted, last); if (area.IsEmpty) return;
         image!.WritePixels(area, pixels, width * 4, area.Y * width + area.X);
-        dc.DrawImage(image, new Rect(0, 0, width / scale, height / scale));
+        dc.DrawLiving(image, new Rect(0, 0, width / scale, height / scale));
     }
 }
 
