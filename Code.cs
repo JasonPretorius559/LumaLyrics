@@ -148,7 +148,7 @@ public partial class Player
         /// <summary>A typeface of the person's own is kept when all of its letters are equally wide.</summary>
         FontFamily Even()
         {
-            if (tile || prefs.Font == "Inter") return Mono;
+            if (tile || prefs.Font is "Inter" or "Auto" || Shape.Painted(prefs.Font)) return Mono;
             if (!even.TryGetValue(prefs.Font, out bool fits)) { var f = new Typeface(prefs.Font); even[prefs.Font] = fits = Math.Abs(Shape.Of("i", f).Width - Shape.Of("M", f).Width) < .5; }
             return fits ? new FontFamily(prefs.Font + ", Cascadia Mono, Consolas") : Mono;
         }

@@ -1,8 +1,10 @@
 # Luma Lyrics
 
-Lyrics for whatever is playing on your PC, in a calm window coloured by the album, behind your desktop icons, or floating over your apps.
+Lyrics for whatever is playing on your PC, in a window of its own, behind your desktop icons, or floating over your apps. 67 themes, 27 looks, and every theme works with every look.
 
 ![Now Playing, with a line of lyrics filling as it is sung](docs/now-playing.png)
+
+![Forty of the themes side by side](docs/themes.png)
 
 ![The Looks page with its cards](docs/gallery.png)
 
@@ -11,7 +13,24 @@ Lyrics for whatever is playing on your PC, in a calm window coloured by the albu
 1. Download `LumaLyrics-x64.exe` from the [latest release](https://github.com/JasonPretorius559/LumaLyrics/releases/latest), or `LumaLyrics-arm64.exe` for a PC with a Snapdragon or other ARM processor. It runs on Windows 10 version 2004 or later and needs nothing installed.
 2. Put it in a folder of your own, such as Documents, and open it. The file is not code-signed, so Windows may ask you to confirm the first time.
 3. Play something in Spotify. **Now Playing** shows the lyrics; with nothing on, **Try a demo** plays a sample.
-4. Pick how the words move under **Looks**, and put them behind your icons or over your apps under **Desktop**.
+4. Pick what it is made of under **Themes** and how the words move under **Looks**, and put them behind your icons or over your apps under **Desktop**.
+
+## Themes
+
+A theme brings the lettering, the colours, the pattern behind the words and the finish, and dresses the whole app in them.
+
+| Kind | Themes |
+| --- | --- |
+| Classic | Classic, Swiss, Mono, Midnight, Noir, Royal |
+| Dark | Cybersigil, Chrome, Acid, Glitch, Cyberpunk, Matrix, Necro, Vampire, Metalhead, Horror |
+| Street | Graffiti, Tagger, Wildstyle, Subway, Wet Paint, Stencil, Sticker Bomb, Wheatpaste |
+| Retro | Vaporwave, Synthwave, Arcade, Terminal, Amber, Seventies, Disco, Diner, Saloon, Gatsby, Y2K, Cassette |
+| Paper | Newsprint, Comic, Manga, Riso, Typewriter, Notebook, Kraft, Blueprint |
+| Nature | Ocean, Sunset, Forest, Aurora, Lava, Sakura, Frost, Desert, Storm, Meadow |
+| Sweet | Pastel, Bubblegum, Peach, Lavender, Mint, Candy |
+| Glow | Neon, Tokyo, Galaxy, Gold Leaf, Ember, Ice, Blood Moon |
+
+**Classic** is Luma as it was before version 2.4: a colour for every look, clean type, and the album's colours behind the words. **Surprise me** in the tray panel puts on a random theme. A colour or typeface you pick by hand wins over the theme until you choose another theme.
 
 ## Looks
 
@@ -30,7 +49,11 @@ Lyrics for whatever is playing on your PC, in a calm window coloured by the albu
 | Poster | Fill the whole width, one at a time |
 | Marquee | Slide past as one long line |
 | Embers | Hold while they are sung, then burn away as sparks |
-| Fisheye | Swell behind a round glass lens |
+| Sigil | Arrive in chrome with blades growing out behind them |
+| Tag | Get sprayed on, a little crooked, and start to run |
+| Fisheye | Fill a stage that is warped like the view through a fisheye lens |
+| Warp | Bend past that lens in one long line |
+| Lens | Swell behind a round glass lens |
 | Fishbowl | Swim past the glass in one line |
 | Slots | Drop into three drums, with an emoji for the payout |
 | Vinyl | Lift off a spinning record with the album cover on its label |
@@ -43,7 +66,7 @@ Lyrics for whatever is playing on your PC, in a calm window coloured by the albu
 
 Point at a card to see it move. The star on a card keeps that look in the tray panel. The looks under **Retro** come from version 1 and were drawn again for this one.
 
-Words such as *love*, *fire* or *rain* bring their emoji along in Fisheye, Fishbowl, Slots, Flash, Moments, Thread and Labels. Turn that off with **Emoji for some words** under **Font and more**.
+Words such as *love*, *fire* or *rain* bring their emoji along in Fisheye, Warp, Lens, Fishbowl, Tag, Slots, Flash, Moments, Thread and Labels. Turn that off with **Emoji for some words** under **Font and more**.
 
 ## How it moves
 
@@ -66,7 +89,7 @@ Both are under **Desktop** and in the panel that opens from Luma's icon beside t
 - **Wallpaper** plays the lyrics behind your desktop icons on the displays you have chosen. Your own wallpaper is untouched and returns when you turn it off.
 - **Lyric lock screen** fills the screen with a clock, the lyrics and the current track. Press **Ctrl+Alt+L** or start it from the panel, or let it start when the PC has been idle with music playing. Windows does not let apps draw on its real lock screen, so **the PC is not locked while this is showing**. By default the first key or mouse movement locks Windows and you sign in as usual.
 
-The background for both can be the album art, the look's colours, a plain colour or a photo of yours.
+The background for both can be the theme's own scene, the album art, a plain colour or a photo of yours.
 
 **Reset desktop**, under **Desktop** and in the panel, turns off the wallpaper and overlay and shows your own desktop again. Closing Luma's window leaves it running; click its icon beside the clock for the panel, and **Open Luma** to bring the window back. **Exit Luma** in the panel closes the app and restores the desktop too, but keeps your settings for next time. Windows 11 may keep the icon behind the **^** arrow beside the clock; drag it onto the taskbar to keep it in view.
 
@@ -81,7 +104,7 @@ Luma checks this repository's GitHub releases shortly after it starts and every 
 - **Timing** shifts the lyrics in steps of 0.1 seconds, for one song or all of them.
 - **General** covers online lyrics, animation, the floating player and updates.
 
-The window follows the Windows light or dark setting. Preferences are saved in `%LOCALAPPDATA%\LumaLyrics\settings.json`.
+The window takes the colours of the theme. In Classic it follows the Windows light or dark setting. Preferences are saved in `%LOCALAPPDATA%\LumaLyrics\settings.json`.
 
 ## Build and check
 
@@ -101,4 +124,4 @@ Raise `<Version>` in `LumaLyrics.csproj` and push to `main`. The workflow builds
 
 ## Credits
 
-Inter is by The Inter Project Authors, under the [SIL Open Font License](fonts/OFL.txt).
+Inter is by The Inter Project Authors, under the [SIL Open Font License](fonts/OFL.txt). The themes use these faces from Google Fonts, all under the same licence, with each one's text in the [fonts](fonts) folder: Abril Fatface, Audiowide, Bangers, Black Ops One, Bungee, Creepster, Cutive Mono, Jacquard 24, Knewave, Lilita One, Limelight, Metal Mania, New Rocker, Pacifico, Pirata One, Press Start 2P, Protest Revolution, Righteous, Rubik Glitch, Rubik Wet Paint, Rye, Sedgwick Ave Display, Shrikhand and VT323.

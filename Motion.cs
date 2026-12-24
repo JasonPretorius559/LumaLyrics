@@ -40,10 +40,32 @@ sealed class Shape
 {
     /// <summary>Inter travels inside the app, with Windows fonts for scripts it does not cover.</summary>
     public static readonly FontFamily Sans = new(new Uri("pack://application:,,,/"), "./fonts/#Inter, Segoe UI Variable Display, Segoe UI");
+    /// <summary>The painted and bladed faces that travel inside the app, each with Inter for letters it lacks.</summary>
+    static readonly Dictionary<string, FontFamily> own = new()
+    {
+        ["Inter"] = Sans, ["Blade"] = Inside("New Rocker"), ["Spray"] = Inside("Sedgwick Ave Display"), ["Brush"] = Inside("Protest Revolution"), ["Drip"] = Inside("Rubik Wet Paint"), ["Abril"] = Inside("Abril Fatface"), ["Audio"] = Inside("Audiowide"), ["Comic"] = Inside("Bangers"),
+        ["Stencil"] = Inside("Black Ops One"), ["Bungee"] = Inside("Bungee"), ["Creepster"] = Inside("Creepster"), ["Typewriter"] = Inside("Cutive Mono"), ["Jacquard"] = Inside("Jacquard 24"), ["Knewave"] = Inside("Knewave"), ["Chunky"] = Inside("Lilita One"), ["Limelight"] = Inside("Limelight"),
+        ["Metal"] = Inside("Metal Mania"), ["Script"] = Inside("Pacifico"), ["Pirata"] = Inside("Pirata One"), ["Pixel"] = Inside("Press Start 2P"), ["Righteous"] = Inside("Righteous"), ["Glitch"] = Inside("Rubik Glitch"), ["Western"] = Inside("Rye"), ["Shrikhand"] = Inside("Shrikhand"), ["Terminal"] = Inside("VT323")
+    };
+    static FontFamily Inside(string name) => new(new Uri("pack://application:,,,/"), $"./fonts/#{name}, ./fonts/#Inter, Segoe UI");
+    public static IEnumerable<string> Own => own.Keys;
+    /// <summary>One weight only: asking for bold would have Windows thicken it and spoil the edges.</summary>
+    public static bool Painted(string name) => name != "Inter" && own.ContainsKey(name);
+    static readonly Dictionary<string, double> fits = new();
+    /// <summary>How much larger or smaller a face should be set to take the room Inter takes.</summary>
+    public static double Fit(string name)
+    {
+        if (!Painted(name)) return 1; if (fits.TryGetValue(name, out var held)) return held; const string text = "Keep the music close";
+        return fits[name] = Math.Clamp(Of(text, new Typeface(Sans, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal)).Width / Of(text, new Typeface(Named(name), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal)).Width, .56, 1.24);
+    }
+    public static FontFamily Named(string name) => own.TryGetValue(name, out var f) ? f : new FontFamily(name + ", Segoe UI");
     static readonly Dictionary<(string, Typeface), Shape> cache = new();
     public required Geometry Outline;
     public required (Geometry Outline, double X, double Width)[] Letters;
     public double Width;
+    Rect? bounds;
+    /// <summary>Measured once. A brush stroke has thousands of points to go over.</summary>
+    public Rect Bounds => bounds ??= Outline.Bounds;
     Point[][]? loops;
     Point[]? dots;
 
@@ -55,6 +77,7 @@ sealed class Shape
         // Joined and complex scripts must be shaped as whole words. Only simple alphabets are split and tracked.
         bool simple = text.All(c => c < 0x250 || c is >= '\u0370' and < '\u0530' and not (>= '\u0483' and <= '\u0489') || c is '’' or '‘' or '“' or '”' or '–' or '—' or '…');
         double track = simple && face.FontFamily.Source.Contains("#Inter") ? -2.8 : 0;
+        double coarse = face.FontFamily.Source.Contains("#Protest") ? .32 : face.FontFamily.Source.Contains("#Rubik") || face.FontFamily.Source.Contains("#Metal") || face.FontFamily.Source.Contains("#Rye") || face.FontFamily.Source.Contains("#Shrik") ? .14 : 0;
         var parts = new List<(Geometry, double, double)>();
         var group = new GeometryGroup { FillRule = FillRule.Nonzero };
         double x = 0;
@@ -62,7 +85,7 @@ sealed class Shape
         {
             var ft = Lay(s);
             var g = ft.BuildGeometry(new Point(0, -ft.Baseline)) ?? Geometry.Empty;
-            g.Freeze(); parts.Add((g, at, width));
+            g.Freeze(); if (coarse > 0) g = Thin(g, s, face, coarse); parts.Add((g, at, width));
             var placed = g.CloneCurrentValue(); placed.Transform = new TranslateTransform(at, 0); group.Children.Add(placed);
         }
         if (simple && text.Length > 1)
@@ -82,11 +105,36 @@ sealed class Shape
         return cache[(text, face)] = new Shape { Outline = group, Letters = parts.ToArray(), Width = x };
     }
 
-    Point[][] Loops()
+    static readonly Dictionary<(string, Typeface), Geometry> thinned = new();
+    /// <summary>The painted faces trace every bristle. Windows works through each point again on every frame, so specks and wobbles too small to see are left out.</summary>
+    static Geometry Thin(Geometry g, string text, Typeface face, double fine)
     {
-        if (loops != null) return loops;
+        if (thinned.TryGetValue((text, face), out var held)) return held; if (thinned.Count > 600) thinned.Clear();
+        var result = new StreamGeometry { FillRule = FillRule.Nonzero };
+        using (var o = result.Open())
+            foreach (var figure in g.GetFlattenedPathGeometry(.08, ToleranceType.Absolute).Figures)
+            {
+                var all = new List<Point> { figure.StartPoint }; foreach (var s in figure.Segments) if (s is LineSegment l) all.Add(l.Point); else if (s is PolyLineSegment p) all.AddRange(p.Points);
+                if (all.Count < 3 || Math.Max(all.Max(p => p.X) - all.Min(p => p.X), all.Max(p => p.Y) - all.Min(p => p.Y)) < fine * 8) continue;
+                // Keep the ends of each stretch and whatever stands out furthest between them.
+                var keep = new bool[all.Count]; int far = 0; for (int i = 1; i < all.Count; i++) if ((all[i] - all[0]).LengthSquared > (all[far] - all[0]).LengthSquared) far = i;
+                keep[0] = keep[far] = keep[^1] = true; var work = new Stack<(int, int)>(); work.Push((0, far)); work.Push((far, all.Count - 1));
+                while (work.Count > 0)
+                {
+                    var (a, b) = work.Pop(); if (b - a < 2) continue; var v = all[b] - all[a]; double long2 = v.LengthSquared, worst = fine * fine; int at = -1;
+                    for (int i = a + 1; i < b; i++) { var to = all[i] - all[a]; double off = long2 < 1e-9 ? to.LengthSquared : (to - v * Ease.Clamp(Vector.Multiply(to, v) / long2)).LengthSquared; if (off > worst) { worst = off; at = i; } }
+                    if (at > 0) { keep[at] = true; work.Push((a, at)); work.Push((at, b)); }
+                }
+                o.BeginFigure(all[0], true, true); o.PolyLineTo(all.Where((_, i) => i > 0 && keep[i]).ToArray(), true, true);
+            }
+        result.Freeze(); return thinned[(text, face)] = result;
+    }
+
+    Point[][] Loops() => loops ??= Outlines(.12);
+    Point[][] Outlines(double fine)
+    {
         var all = new List<Point[]>();
-        foreach (var figure in Outline.GetFlattenedPathGeometry(.12, ToleranceType.Absolute).Figures)
+        foreach (var figure in Outline.GetFlattenedPathGeometry(fine, ToleranceType.Absolute).Figures)
         {
             var points = new List<Point> { figure.StartPoint };
             void To(Point p)
@@ -101,7 +149,7 @@ sealed class Shape
             To(figure.StartPoint);
             all.Add(points.ToArray());
         }
-        return loops = all.ToArray();
+        return all.ToArray();
     }
     /// <summary>The word with every point of its outline moved, for the lens.</summary>
     public Geometry Bend(Matrix place, Func<Point, Point> lens)
@@ -119,14 +167,14 @@ sealed class Shape
     public Point[] Dots()
     {
         if (dots != null) return dots;
-        var b = Outline.Bounds; if (b.IsEmpty) return dots = [];
+        var b = Bounds; if (b.IsEmpty) return dots = [];
         double step = Math.Max(4.3, Math.Sqrt(b.Width * b.Height / 1900));
-        var found = new List<Point>(); var hits = new List<(double X, int Turn)>(); int row = 0;
+        var rough = Outlines(.9); var found = new List<Point>(); var hits = new List<(double X, int Turn)>(); int row = 0;
         // One pass per row over the edges it crosses. Hit-testing every point would drop frames as a word arrives.
         for (double y = b.Top + step / 2; y < b.Bottom; y += step, row++)
         {
             hits.Clear();
-            foreach (var loop in Loops())
+            foreach (var loop in rough)
                 for (int i = 1; i < loop.Length; i++)
                     if (loop[i - 1].Y <= y != loop[i].Y <= y)
                         hits.Add((loop[i - 1].X + (y - loop[i - 1].Y) / (loop[i].Y - loop[i - 1].Y) * (loop[i].X - loop[i - 1].X), loop[i].Y > loop[i - 1].Y ? 1 : -1));
@@ -183,7 +231,8 @@ public class LyricView : FrameworkElement
 {
     internal Player? Host;
     internal bool Sample, Overlay, Live, Wall;
-    internal string? Tile;
+    internal string? Tile, Skin;
+    readonly DrawingVisual[] under = [new(), new()]; readonly object?[] figures = new object?[2]; readonly bool[] shownNow = new bool[2];
     readonly DrawingVisual main = new(); readonly DrawingVisual[] soft = new DrawingVisual[7];
     int used, dirty;
     internal DotField? Dots;
@@ -194,12 +243,24 @@ public class LyricView : FrameworkElement
     internal void Note(long x) => mark = (long)System.Numerics.BitOperations.RotateLeft((ulong)(mark ^ x) * 0x9E3779B97F4A7C15, 29);
     public LyricView()
     {
-        AddVisualChild(main); for (int i = 0; i < soft.Length; i++) AddVisualChild(soft[i] = new DrawingVisual());
+        foreach (var x in under) AddVisualChild(x); AddVisualChild(main); for (int i = 0; i < soft.Length; i++) AddVisualChild(soft[i] = new DrawingVisual());
     }
-    protected override int VisualChildrenCount => soft.Length + 1;
-    protected override Visual GetVisualChild(int index) => index == 0 ? main : soft[index - 1];
+    protected override int VisualChildrenCount => soft.Length + 3;
+    protected override Visual GetVisualChild(int index) => index < 2 ? under[index] : index == 2 ? main : soft[index - 3];
     /// <summary>The whole area takes the pointer. Painting something invisible for that would have Windows compose all of it again on every frame.</summary>
     protected override HitTestResult HitTestCore(PointHitTestParameters at) => new PointHitTestResult(this, at.HitPoint);
+    /// <summary>Linework behind the words. It is drawn once for as long as its key stays the same, kept as a picture, and then only moved and faded.</summary>
+    internal void Under(object key, Matrix place, double opacity, Action<DrawingContext> draw)
+    {
+        int n = Array.FindIndex(figures, x => key.Equals(x)); if (n < 0) n = shownNow[0] ? 1 : 0; shownNow[n] = true; var v = under[n];
+        if (!key.Equals(figures[n]))
+        {
+            figures[n] = key; v.CacheMode = new BitmapCache(VisualTreeHelper.GetDpi(this).DpiScaleX); using var dc = v.RenderOpen(); draw(dc);
+        }
+        place = new(Math.Round(place.M11, 4), 0, 0, Math.Round(place.M22, 4), Math.Round(place.OffsetX, 2), Math.Round(place.OffsetY, 2)); opacity = Math.Round(opacity, 3);
+        if (v.Transform?.Value != place) v.Transform = new MatrixTransform(place); if (v.Opacity != opacity) v.Opacity = opacity;
+        Note(key.GetHashCode()); Note((long)(place.M11 * 32768)); Note((long)(place.M22 * 32768)); Note((long)(opacity * 1000));
+    }
     readonly (int Radius, Layer Context)[] open = new (int, Layer)[7];
     /// <summary>A layer with a real blur, or null once this frame's few layers are taken. Words with much the same blur share one, which spares the graphics card.</summary>
     internal Layer? Soft(double radius)
@@ -216,8 +277,9 @@ public class LyricView : FrameworkElement
     /// <summary>Draws the current moment. When nothing has changed since the last frame, that frame simply stays.</summary>
     internal void Redraw()
     {
-        used = 0; mark = 17; Note((long)(ActualWidth * 8)); Note((long)(ActualHeight * 8)); var dc = new Layer(main.RenderOpen(), this);
+        used = 0; mark = 17; Array.Clear(shownNow); Note((long)(ActualWidth * 8)); Note((long)(ActualHeight * 8)); var dc = new Layer(main.RenderOpen(), this);
         if (ActualWidth > 10 && ActualHeight > 10) Host?.Paint(this, dc);
+        for (int i = 0; i < under.Length; i++) if (!shownNow[i] && figures[i] != null) { figures[i] = null; under[i].CacheMode = null; using (under[i].RenderOpen()) { } }
         // A drawing only replaces the one on screen once it is closed.
         // Skipping single frames would break the even beat of a movement that is just coming to rest, so it has to be still for a moment first.
         still = mark == shown && !Fresh ? still + 1 : 0; if (still > 12) return;

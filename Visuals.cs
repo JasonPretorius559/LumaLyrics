@@ -73,8 +73,18 @@ public partial class Player
         double now = demo && tile && !view.Live ? 9.75 : demo ? frozen ?? (wall + 20 + shift) % 16 : (frozen ?? (clock.IsRunning || desktop ? LiveTime() : seconds)) + shift + Early;
         int i = Array.FindLastIndex(rows, c => c.Time <= now);
         var score = new Score(this, view, dc, rows, demo ? 16 : duration, now, wall);
+        if (!tile && !demo) Prepare(rows, i + 1, score);
         if (i >= 0) score.Draw(i);
         score.Wait(i);
+    }
+
+    (Cue[]? Rows, int Line, string Style, string Font, string Theme) prepared;
+    /// <summary>Shapes the words of the next line between frames, so none of them holds up the frame it is first sung in.</summary>
+    void Prepare(Cue[] rows, int line, Score score)
+    {
+        var now = (rows, line, prefs.Style, prefs.Font, prefs.Theme); if (now == prepared) return; prepared = now;
+        foreach (int n in new[] { line, line + 1 })
+            if (RowAt(rows, n, duration) is { } row) foreach (var word in row.Words) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => { if (prepared == now) score.Ready(word.Text.Trim()); });
     }
 
     enum Way { Light, Arrive, Gather }
@@ -83,8 +93,8 @@ public partial class Player
     {
         readonly Player host; readonly LyricView view; readonly Layer dc; readonly Preferences prefs;
         readonly Cue[] rows; readonly double songEnd, now, t, w, h, cx, cy, fs, align;
-        readonly string style; readonly bool tile, animate, compact;
-        readonly Color fg, hi, muted;
+        readonly string style; readonly bool tile, animate, compact, metal; readonly Look kind;
+        readonly Color fg, hi, muted, second;
         readonly Typeface face, heavy;
         static readonly Color dark = Color.FromRgb(16, 13, 18);
         readonly Stack<(Matrix, double)> saved = new();
@@ -98,12 +108,26 @@ public partial class Player
             animate = prefs.Motion && SystemParameters.ClientAreaAnimation;
             t = !animate ? 0 : tile || host.frozen != null ? wall : host.Drift(wall); align = prefs.Align / 2.0;
             fs = tile ? Math.Min(27, w * .095) : Math.Min(prefs.Size * (view.Sample ? Math.Clamp(w / 605, 1.1, 2.25) : view.Wall ? Math.Clamp(w / 720, 1, 3.4) : 1), h * (compact ? .57 : .30));
-            if (tile && LookOf(style) is var look) { fg = Hue(look.Ink); hi = Hue(look.Lit); muted = Hue(look.Rest); }
-            else { var (a, b, c) = host.Inks(); fg = ((SolidColorBrush)a).Color; hi = ((SolidColorBrush)b).Color; muted = ((SolidColorBrush)c).Color; }
-            bool plain = tile || prefs.Font == "Inter"; var font = plain ? Shape.Sans : new FontFamily(prefs.Font + ", Segoe UI");
-            var slant = prefs.Italic ? FontStyles.Italic : FontStyles.Normal;
-            face = new(font, slant, prefs.Bold ? FontWeights.Bold : FontWeights.Medium, FontStretches.Normal);
-            heavy = new(font, slant, FontWeights.ExtraBold, FontStretches.Normal);
+            var theme = view.Skin != null ? ThemeOf(view.Skin) : worn; kind = view.Skin != null ? Dress(Plain.First(x => x.Name == style), theme) : LookOf(style); second = Lift(Player.Shade(kind.Field[1]), theme.Light ? 0 : .3);
+            if (tile) { fg = Hue(kind.Ink); hi = Hue(kind.Lit); muted = Hue(kind.Rest); }
+            else { var (a, b, c) = host.Inks(); fg = ((SolidColorBrush)a).Color; hi = ((SolidColorBrush)b).Color; muted = ((SolidColorBrush)c).Color; bool cover = prefs.Auto && host.art != null;
+                if (!worn.Classic)
+                {
+                    // Colours picked by hand win over the theme's.
+                    if (prefs.Text == "#FFFFFF") fg = Hue(kind.Ink); if (prefs.Secondary == "#D3DDE1") muted = Hue(kind.Rest); if (prefs.Accent == "#FFFFFF" && !cover) hi = Hue(kind.Lit);
+                    bool paper = worn.Light && host.OnSky(view); if (paper && cover) hi = Sink(hi, .45); if (!paper) { fg = Lift(fg, .72); hi = Lift(hi, .42); muted = Lift(muted, .5); }
+                }
+            }
+            string named = tile || prefs.Font == "Auto" ? kind.Face : prefs.Font; bool painted = Shape.Painted(named); metal = kind.Finish == "Chrome"; if (painted) fs *= Shape.Fit(named); var font = Shape.Named(named == "Mono" ? "Inter" : named);
+            var slant = prefs.Italic && !painted ? FontStyles.Italic : FontStyles.Normal;
+            face = new(font, slant, painted ? FontWeights.Normal : prefs.Bold ? FontWeights.Bold : FontWeights.Medium, FontStretches.Normal);
+            heavy = new(font, slant, painted ? FontWeights.Normal : FontWeights.ExtraBold, FontStretches.Normal);
+        }
+        /// <summary>Makes and measures a word in the lettering of this look.</summary>
+        internal void Ready(string word)
+        {
+            if (style == "Flash") word = word.ToUpperInvariant();
+            foreach (var type in new[] { face, heavy }) { var s = Shape.Of(word, type); _ = s.Bounds; if (style is "Tag") Spray(s); else if (style is "Embers" or "Vinyl" or "Rose") s.Dots(); }
         }
         Color Hue(string hex) => ((SolidColorBrush)host.Brush(hex)).Color;
         static double Light(Color c) => (.3 * c.R + .59 * c.G + .11 * c.B) / 255;
@@ -149,7 +173,21 @@ public partial class Player
         }
         void Word(Shape s, double x, double baseline, double size, Color c, double alpha, double scale = 1, double blur = 0)
         {
-            if (alpha * fade > .004) Put(s.Outline, At(s, x, baseline, size, scale), Ink(c, alpha), blur);
+            if (alpha * fade <= .004) return; var at = At(s, x, baseline, size, scale); if (blur <= .6) Behind(s, at, size, c, alpha); Put(s.Outline, at, blur > .6 ? Ink(c, alpha) : Finish(c, alpha, size), blur);
+        }
+        /// <summary>What a finish lays under the letters: a glow, a hard shadow or a second print that is a little off.</summary>
+        void Behind(Shape s, Matrix at, double size, Color c, double alpha)
+        {
+            if (kind.Finish is not ("Neon" or "Pop" or "Riso" or "Glitch" or "Echo") || alpha * fade < .45 || size < 18 || host.quality > 1) return;
+            void Again(double x, double y, Color shade, double a) { var m = at; m.Translate(x * size, y * size); dc.PushTransform(new MatrixTransform(m)); dc.DrawGeometry(Ink(shade, a * alpha), null, s.Outline); dc.Pop(); }
+            switch (kind.Finish)
+            {
+                case "Neon": dc.PushTransform(new MatrixTransform(at)); dc.DrawGeometry(null, Line(c, .1 * alpha, 17), s.Outline); dc.DrawGeometry(null, Line(c, .2 * alpha, 7), s.Outline); dc.Pop(); break;
+                case "Pop": Again(.05, .055, Light(c) > .35 ? dark : Light(fg) > .5 ? dark : Colors.White, 1); break;
+                case "Riso": Again(.028, .02, c == fg ? hi : fg, .5); break;
+                case "Glitch": double off = c == fg ? .014 : .04; Again(-off, 0, Color.FromRgb(255, 20, 90), .8); Again(off, off * .3, Color.FromRgb(0, 220, 255), .8); break;
+                case "Echo": Again(.1, .1, Ease.Mix(hi, second, .8), .75); Again(.05, .05, Ease.Mix(hi, dark, .35), 1); break;
+            }
         }
         void Box(double x, double y, double width, double height, double radius, Color c, double alpha)
         {
@@ -280,7 +318,7 @@ public partial class Player
             if (dots) (view.Dots ??= new()).Begin(w, h, VisualTreeHelper.GetDpi(view).DpiScaleX * (host.quality > 1 ? .6 : 1)); else view.Dots = null;
             bool code = style == "Code", page = code && !compact; // the editor brings its own background
             if (page) { }
-            else if (prefs.Shadow && !view.Sample && !tile) Box(0, 0, w, h, 18, Colors.Black, .36);
+            else if (prefs.Shadow && !view.Sample && !tile && (worn.Classic || !host.OnSky(view))) Box(0, 0, w, h, 18, Colors.Black, .36);
             else if (view.Overlay)
             {
                 // A feathered pool of shade keeps the type readable on bright windows without a visible box.
@@ -288,7 +326,7 @@ public partial class Player
             }
             var row = Get(i);
             // These handle the change of line themselves; the rest hand over with a short fade.
-            bool rolls = !compact && (style is "Verse" or "Thread" or "Tide" or "Skyline" or "Departures" or "Poster" or "Marquee" or "Code" or "Fisheye" or "Fishbowl" or "Slots" || style is "Lines" or "Haze" && prefs.Context);
+            bool rolls = !compact && (style is "Verse" or "Thread" or "Tide" or "Skyline" or "Departures" or "Poster" or "Marquee" or "Code" or "Fisheye" or "Warp" or "Lens" or "Fishbowl" or "Slots" || style is "Lines" or "Haze" && prefs.Context);
             double since = now - rows[i].Time;
             if (animate && (!rolls || row == null) && since < .22 && Get(i - 1) is { } gone)
             {
@@ -330,6 +368,8 @@ public partial class Player
             double pad = Math.Max(6, w * .03), inner = w - pad * 2;
             switch (style)
             {
+                case "Sigil": Sigil(r, leaving); break;
+                case "Tag": Tag(r, leaving); break;
                 case "Thread": Bubbles(r); break;
                 case "Verse": Roll(r, h * .2, 2, .62, Math.Min(fs, h * .17), 1, Way.Light); break;
                 case "Sweep":
@@ -350,7 +390,9 @@ public partial class Player
                 case "Marquee": Strip(r, k); break;
                 case "Embers": Burn(r, leaving); break;
                 case "Fisheye": Lens(r, k, false); break;
-                case "Fishbowl": Lens(r, k, true); break;
+                case "Warp": Lens(r, k, true); break;
+                case "Lens": Bowl(r, k, false); break;
+                case "Fishbowl": Bowl(r, k, true); break;
                 case "Slots": Slots(r, k); break;
                 case "Vinyl" or "Rose": Dust(r, k, age, leaving); break;
                 case "Constellation" or "Branches" or "Web": Figure(r, leaving); break;
@@ -408,8 +450,8 @@ public partial class Player
                 if (!animate) pop = room = 1;
                 y -= height * room;
                 bool mine = row.Index % 2 != 0; double x = mine ? left + column - width : left;
-                double top = d == 0 ? bottom - height : y, corner = Math.Min(height / 2, size * .7);
-                Color fill = mine ? hi : tile ? Color.FromRgb(223, 223, 228) : Color.FromRgb(38, 40, 48);
+                double top = d == 0 ? bottom - height : y, corner = kind.Round ? Math.Min(height / 2, size * .7) : size * .12;
+                Color fill = mine ? hi : Light(fg) < .5 ? Color.FromRgb(223, 223, 228) : Color.FromRgb(38, 40, 48);
                 double alpha = Ease.Clamp(born / .12) * Ease.Clamp((top + height * .7) / (h * .22));
                 Push(Zoom(.55 + .45 * pop, mine ? x + width : x, top + height), alpha);
                 dc.DrawRoundedRectangle(Ink(fill, 1), null, new Rect(x, top, width, height), corner, corner);
@@ -478,7 +520,7 @@ public partial class Player
                 {
                     double wide = Wide(n), seed = Seed(n * 3.7 + j * 1.3 + row.Index * 5.1 + 1), up = Ease.Spring(a - n * .028, 13, .6) * (1 - Ease.InOut(fall * 1.3 - n * .3 / count)), tall = h * (.36 + .34 * seed) * up;
                     if (up <= .01) { x += wide + gap; continue; } double below = view.Wall ? h * .8 * (1 - Ease.Clamp(up)) : 0;
-                    Color c = Ease.Mix(prefs.Words ? hi : fg, n % 2 == 0 ? fg : muted, new[] { 0, .75, .3 }[(n + j) % 3]); double top = h - tall + below, round = Math.Min(z * .14, wide * .3);
+                    Color c = Ease.Mix(prefs.Words ? hi : fg, n % 2 == 0 ? fg : muted, new[] { 0, .75, .3 }[(n + j) % 3]); double top = h - tall + below, round = kind.Round ? Math.Min(z * .14, wide * .3) : z * .03;
                     dc.DrawRoundedRectangle(Ink(c, 1), null, new Rect(x, top, wide, tall + (view.Wall ? h * 3 : round * 2)), round, round);
                     var (outline, _, lw) = s.Letters[n]; var m = Matrix.Identity; m.Scale(z / 100, z / 100); m.Translate(x + (wide - lw * z / 100) / 2, top + z * .98);
                     Put(outline, m, Ink(On(c), 1)); x += wide + gap;
@@ -556,7 +598,7 @@ public partial class Player
                     {
                         double u = Ease.Spring(a, 19, .6); var m = Matrix.Identity; double grow = Ease.Lerp(1.45, 1, u); m.ScaleAt(grow, grow, mid, middle); m.RotateAt((seed - .5) * 7 + (1 - u) * (seed > .5 ? 9 : -9), mid, middle);
                         Color c = ((j + r.Index) % 3) switch { 0 => hi, 1 => fg, _ => tile ? muted : Ease.Mix(hi, dark, .62) }; if (c == hi && Math.Abs(Light(hi) - Light(fg)) < .06 && !tile) c = Ease.Mix(hi, muted, .55);
-                        Push(m, Ease.Clamp(a / .09)); Box(x, middle - high / 2 + size * .05, tape, high, size * .1, Colors.Black, .16); Box(x, middle - high / 2, tape, high, size * .1, c, 1); Word(shapes[j], x + size * .33, middle + size * .35, size, On(c), 1); Icon(r.Words[j].Text, x + tape - size * .08, middle - high * .46, size * .7, a - .12); Pop();
+                        Push(m, Ease.Clamp(a / .09)); Box(x, middle - high / 2 + size * .05, tape, high, size * (kind.Round ? .1 : .02), Colors.Black, .16); Box(x, middle - high / 2, tape, high, size * (kind.Round ? .1 : .02), c, 1); Word(shapes[j], x + size * .33, middle + size * .35, size, On(c), 1); Icon(r.Words[j].Text, x + tape - size * .08, middle - high * .46, size * .7, a - .12); Pop();
                     }
                     if (!back) x += tape + size * .12;
                 }
@@ -568,9 +610,9 @@ public partial class Player
         {
             void Big(Row row, int j, double shift)
             {
-                var s = Shape.Of(row.Words[j].Text.Trim(), heavy); var b = s.Outline.Bounds; if (b.IsEmpty) return;
+                var s = Shape.Of(row.Words[j].Text.Trim(), heavy); var b = s.Bounds; if (b.IsEmpty) return;
                 double z = Math.Min(w * (tile ? 1.02 : .97) / b.Width, h * .94 / Math.Max(b.Height, 74)); var m = Matrix.Identity; m.Translate(-b.X - b.Width / 2, -b.Y - b.Height / 2); m.Scale(z, z); m.Translate(cx, cy + shift * h * 1.04);
-                Put(s.Outline, m, Ink(prefs.Words ? hi : fg, 1));
+                { Behind(s, m, z * 100, prefs.Words ? hi : fg, 1); Put(s.Outline, m, Finish(prefs.Words ? hi : fg, 1, z * 100)); }
             }
             double a = Age(r, k), u = Ease.Out(a / .3); dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h)));
             if (u < 1 && Near(r, k, -1) is { } old && (old.Row == r || r.Time - old.Row.Time < 12)) Big(old.Row, old.Word, -Math.Max(0, u));

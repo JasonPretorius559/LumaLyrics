@@ -5,10 +5,10 @@
 <BackEase x:Key="Pop" EasingMode="EaseOut" Amplitude=".5"/>
 <Style TargetType="Button">
  <Setter Property="Foreground" Value="#F4F4F5"/><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="11,7"/><Setter Property="Margin" Value="1,0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/>
- <Setter Property="FocusVisualStyle"><Setter.Value><Style><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Stroke="#CCFFFFFF" StrokeThickness="1.5" RadiusX="16" RadiusY="16"/></ControlTemplate></Setter.Value></Setter></Style></Setter.Value></Setter>
+ <Setter Property="FocusVisualStyle"><Setter.Value><Style><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Stroke="#CCFFFFFF" StrokeThickness="1.5" RadiusX="{DynamicResource PressRadius}" RadiusY="{DynamicResource PressRadius}"/></ControlTemplate></Setter.Value></Setter></Style></Setter.Value></Setter>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
  <Grid x:Name="body" RenderTransformOrigin=".5,.5"><Grid.RenderTransform><ScaleTransform x:Name="press"/></Grid.RenderTransform>
- <Border Background="{TemplateBinding Background}" CornerRadius="17"/><Border x:Name="glow" Background="White" Opacity="0" CornerRadius="17"/>
+ <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource R17}"/><Border x:Name="glow" Background="White" Opacity="0" CornerRadius="{DynamicResource R17}"/>
  <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
  <ControlTemplate.Triggers>
  <Trigger Property="IsMouseOver" Value="True">
@@ -27,22 +27,22 @@
  <Border Height="5" CornerRadius="2.5" Background="{TemplateBinding Background}"/>
  <Track x:Name="PART_Track"><Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Bare}" Command="Slider.DecreaseLarge" Background="{TemplateBinding Foreground}" Height="5" Margin="0,0,-8,0"/></Track.DecreaseRepeatButton>
  <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Bare}" Command="Slider.IncreaseLarge" Background="Transparent" Height="24"/></Track.IncreaseRepeatButton>
- <Track.Thumb><Thumb Width="19" Height="19"><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse x:Name="knob" Fill="White" Stroke="#38000000" StrokeThickness="1" RenderTransformOrigin=".5,.5"><Ellipse.RenderTransform><ScaleTransform x:Name="grow"/></Ellipse.RenderTransform></Ellipse>
+ <Track.Thumb><Thumb Width="19" Height="19"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="knob" Background="White" BorderBrush="#38000000" BorderThickness="1" CornerRadius="{DynamicResource Knob}" RenderTransformOrigin=".5,.5"><Border.RenderTransform><ScaleTransform x:Name="grow"/></Border.RenderTransform></Border>
  <ControlTemplate.Triggers><Trigger Property="IsDragging" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="grow" Storyboard.TargetProperty="ScaleX" To="1.25" Duration="0:0:0.2" EasingFunction="{StaticResource Pop}"/><DoubleAnimation Storyboard.TargetName="grow" Storyboard.TargetProperty="ScaleY" To="1.25" Duration="0:0:0.2" EasingFunction="{StaticResource Pop}"/></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="grow" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.2"/><DoubleAnimation Storyboard.TargetName="grow" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.2"/></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track>
  </Grid></ControlTemplate></Setter.Value></Setter>
 </Style>
 <Style x:Key="Bar" TargetType="ScrollBar"><Setter Property="Width" Value="6"/><Setter Property="MinWidth" Value="6"/>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Track x:Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="#90909090" CornerRadius="3" Width="4"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></ControlTemplate></Setter.Value></Setter>
 </Style>
-<Style x:Key="Item" TargetType="ComboBoxItem"><Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ComboBox}}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="bg" CornerRadius="9" Padding="10,7" Background="Transparent"><ContentPresenter/></Border>
+<Style x:Key="Item" TargetType="ComboBoxItem"><Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ComboBox}}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="bg" CornerRadius="{DynamicResource R9}" Padding="10,7" Background="Transparent"><ContentPresenter/></Border>
  <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="bg" Property="Background" Value="#33808080"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
 <Style x:Key="Pick" TargetType="ComboBox"><Setter Property="Foreground" Value="White"/><Setter Property="Cursor" Value="Hand"/><Setter Property="ItemContainerStyle" Value="{StaticResource Item}"/>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox"><Grid>
- <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"><ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}" CornerRadius="10"><TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ComboBox}}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0"/></Border></ControlTemplate></ToggleButton.Template></ToggleButton>
+ <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"><ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}" CornerRadius="{DynamicResource R10}"><TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ComboBox}}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0"/></Border></ControlTemplate></ToggleButton.Template></ToggleButton>
  <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" Margin="13,7,34,7" VerticalAlignment="Center"/>
- <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Placement="Bottom" VerticalOffset="5" PopupAnimation="Fade"><Border Background="{TemplateBinding BorderBrush}" BorderBrush="#40808080" BorderThickness="1" CornerRadius="14" Padding="5" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}"><ScrollViewer><ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource Bar}"/></ScrollViewer.Resources><VirtualizingStackPanel IsItemsHost="True"/></ScrollViewer></Border></Popup>
+ <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Placement="Bottom" VerticalOffset="5" PopupAnimation="Fade"><Border Background="{TemplateBinding BorderBrush}" BorderBrush="#40808080" BorderThickness="1" CornerRadius="{DynamicResource R14}" Padding="5" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}"><ScrollViewer><ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource Bar}"/></ScrollViewer.Resources><VirtualizingStackPanel IsItemsHost="True"/></ScrollViewer></Border></Popup>
  </Grid></ControlTemplate></Setter.Value></Setter></Style>
-<Style x:Key="Ring"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Stroke="#0A84FF" StrokeThickness="2" RadiusX="11" RadiusY="11" Margin="-1"/></ControlTemplate></Setter.Value></Setter></Style>
+<Style x:Key="Ring"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Stroke="{DynamicResource Ring}" StrokeThickness="2" RadiusX="{DynamicResource RingRadius}" RadiusY="{DynamicResource RingRadius}" Margin="-1"/></ControlTemplate></Setter.Value></Setter></Style>
 <Style x:Key="Flat" TargetType="Button"><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="Medium"/><Setter Property="Padding" Value="12,0"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid x:Name="body" RenderTransformOrigin=".5,.5"><Grid.RenderTransform><ScaleTransform x:Name="press"/></Grid.RenderTransform>
  <Border Background="{TemplateBinding Background}" CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/><Border x:Name="glow" Background="{TemplateBinding BorderBrush}" Opacity="0" CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
@@ -52,17 +52,17 @@
  <Trigger Property="IsPressed" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleX" To=".97" Duration="0:0:0.08"/><DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleY" To=".97" Duration="0:0:0.08"/></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.28" EasingFunction="{StaticResource Soft}"/><DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.28" EasingFunction="{StaticResource Soft}"/></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger>
  </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
 <Style x:Key="Switch" TargetType="CheckBox"><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
- <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Grid Width="46" Height="28" Background="Transparent"><Border CornerRadius="14" Background="#8E8E93"/><Border x:Name="lit" CornerRadius="14" Background="#1E8E4E" Opacity="0"/>
- <Ellipse x:Name="knob" Width="24" Height="24" Margin="2" Fill="White" HorizontalAlignment="Left"/></Grid></ControlTemplate></Setter.Value></Setter></Style>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Grid Width="46" Height="28" Background="Transparent"><Border CornerRadius="{DynamicResource R14}" Background="{DynamicResource Off}"/><Border x:Name="lit" CornerRadius="{DynamicResource R14}" Background="{DynamicResource Lit}" Opacity="0"/>
+ <Border x:Name="knob" Width="24" Height="24" Margin="2" Background="White" CornerRadius="{DynamicResource Knob}" HorizontalAlignment="Left"/></Grid></ControlTemplate></Setter.Value></Setter></Style>
 <Style x:Key="Icon" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="15"/><Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/><Setter Property="Padding" Value="0"/><Setter Property="FontWeight" Value="Normal"/></Style>
-<Style x:Key="Label" TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="#C4D0D5"/><Setter Property="FontSize" Value="13"/></Style>
+<Style x:Key="Label" TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource Quiet}"/><Setter Property="FontSize" Value="13"/></Style>
 </Window.Resources>
 <Grid Margin="9" MouseLeftButtonDown="Drag">
-<Border x:Name="Shadow" CornerRadius="28" Background="#BB000000" Margin="2,4,2,0"><Border.Effect><BlurEffect Radius="10"/></Border.Effect></Border>
-<Border x:Name="Panel" CornerRadius="27" BorderBrush="#26FFFFFF" BorderThickness="1">
+<Border x:Name="Shadow" CornerRadius="{DynamicResource R28}" Background="#BB000000" Margin="2,4,2,0"><Border.Effect><BlurEffect Radius="10"/></Border.Effect></Border>
+<Border x:Name="Panel" CornerRadius="{DynamicResource R27}" BorderBrush="#26FFFFFF" BorderThickness="1">
 <Border.Background><SolidColorBrush Color="#12262E"/></Border.Background>
 <Grid ClipToBounds="True" Margin="1">
-<Border x:Name="Tint" CornerRadius="26" IsHitTestVisible="False"/>
+<Border x:Name="Tint" CornerRadius="{DynamicResource R26}" IsHitTestVisible="False"/>
 <StackPanel Margin="24,19,24,16">
 <DockPanel>
 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
@@ -71,9 +71,9 @@
 <Button Style="{StaticResource Icon}" Click="Quit" Content="&#xE8BB;" ToolTip="Close"/>
 </StackPanel>
 <Grid DockPanel.Dock="Left" Width="46" Height="46" Margin="0,0,13,0">
-<Border CornerRadius="12"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint=".8,1"><GradientStop Color="#F2A65A"/><GradientStop Color="#1F5F6B" Offset="1"/></LinearGradientBrush></Border.Background>
+<Border CornerRadius="{DynamicResource R12}"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint=".8,1"><GradientStop Color="{DynamicResource Mark1}"/><GradientStop Color="{DynamicResource Mark2}" Offset="1"/></LinearGradientBrush></Border.Background>
 <Path HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="White" StrokeThickness="3.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M0 9V15 M5.5 4V20 M11 0V24 M16.5 6V18 M22 9V15"/></Border>
-<Border x:Name="Cover" CornerRadius="12"/>
+<Border x:Name="Cover" CornerRadius="{DynamicResource R12}"/>
 </Grid>
 <StackPanel VerticalAlignment="Center">
 <TextBlock x:Name="Song" FontWeight="Bold" FontSize="18" TextTrimming="CharacterEllipsis"/>
@@ -82,9 +82,9 @@
 </DockPanel>
 <Grid x:Name="Stage" MinHeight="166" Margin="0,5,0,5">
 <StackPanel VerticalAlignment="Center">
-<TextBlock x:Name="Previous" TextTrimming="CharacterEllipsis" FontSize="17" Foreground="#C4D0D5" Margin="1,0,0,8"/>
+<TextBlock x:Name="Previous" TextTrimming="CharacterEllipsis" FontSize="17" Foreground="{DynamicResource Quiet}" Margin="1,0,0,8"/>
 <TextBlock x:Name="Line" FontSize="34" FontWeight="Bold" TextWrapping="Wrap" Foreground="#FFFFFF"/>
-<TextBlock x:Name="Next" TextWrapping="Wrap" FontSize="18" Foreground="#C4D0D5" Margin="1,8,0,0"/>
+<TextBlock x:Name="Next" TextWrapping="Wrap" FontSize="18" Foreground="{DynamicResource Quiet}" Margin="1,8,0,0"/>
 </StackPanel>
 <local:LyricView x:Name="StageView" Visibility="Collapsed" ClipToBounds="True"/></Grid>
 <StackPanel x:Name="Tools">

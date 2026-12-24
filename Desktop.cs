@@ -21,11 +21,12 @@ public partial class Player
         /// <summary>Which generation of looks the names belong to. Files from before version 2 have none.</summary>
         public int Design { get; set; }
         public string Style { get; set; } = "Lines";
-        public string Font { get; set; } = "Inter";
+        public string Font { get; set; } = "Auto";
+        public string Theme { get; set; } = "Cybersigil";
         public string Text { get; set; } = "#FFFFFF";
         public string Accent { get; set; } = "#FFFFFF";
         public string Secondary { get; set; } = "#D3DDE1";
-        public bool Auto { get; set; } = true;
+        public bool Auto { get; set; }
         public bool Bold { get; set; } = true;
         public bool Italic { get; set; }
         public bool Shadow { get; set; }
@@ -42,7 +43,7 @@ public partial class Player
         public int Smoothness { get; set; }
         public bool HidePaused { get; set; }
         public bool Wallpaper { get; set; }
-        public int Backdrop { get; set; } = 1;
+        public int Backdrop { get; set; }
         public string Picture { get; set; } = "";
         public bool TrayTold { get; set; }
         public string Fill { get; set; } = "#17151F";
@@ -88,8 +89,10 @@ public partial class Player
         src.CopyPixels(buf, src.PixelWidth * 4, 0);
         var pixels = Enumerable.Range(0, buf.Length / 4).Select(i => System.Drawing.Color.FromArgb(buf[i * 4 + 2], buf[i * 4 + 1], buf[i * 4]));
         var color = pixels.GroupBy(c => (c.R / 40, c.G / 40, c.B / 40)).MaxBy(g => g.Count() * (.08 + g.First().GetSaturation()) * (.2 + g.First().GetBrightness()))!.First();
-        byte Light(byte c) => (byte)(100 + c * .60);
-        return new SolidColorBrush(Color.FromRgb(Light(color.R), Light(color.G), Light(color.B)));
+        if (worn.Classic) { static byte Soft(byte c) => (byte)(100 + c * .60); return new SolidColorBrush(Color.FromRgb(Soft(color.R), Soft(color.G), Soft(color.B))); }
+        // Pushed to full strength like paint, and only lightened as far as reading on black needs.
+        double top = Math.Max(1.0, Math.Max(color.R, Math.Max(color.G, color.B))); byte Strong(byte c) => (byte)Math.Clamp(255 - (255 - c * 255 / top) * 1.2, 0, 255); var full = Color.FromRgb(Strong(color.R), Strong(color.G), Strong(color.B));
+        while (.3 * full.R + .59 * full.G + .11 * full.B < 105) full = Ease.Mix(full, Colors.White, .08); return new SolidColorBrush(full);
     }
     void SaveSettings()
     {
@@ -97,7 +100,7 @@ public partial class Player
         if (!desktop) return;
         try
         {
-            prefs.Design = 2; Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+            prefs.Design = 3; Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
             File.WriteAllText(SettingsPath + ".tmp", JsonSerializer.Serialize(prefs, new JsonSerializerOptions { WriteIndented = true }));
             File.Move(SettingsPath + ".tmp", SettingsPath, true);
         }
@@ -106,8 +109,9 @@ public partial class Player
     }
     void Apply(bool rebuild = false)
     {
+        if (worn.Name != prefs.Theme) Wear();
         Topmost = prefs.Above;
-        var fill = Panel.Background.Clone(); fill.Opacity = prefs.Opacity / 100; Panel.Background = fill;
+        var fill = new SolidColorBrush(PanelColour) { Opacity = prefs.Opacity / 100 }; Panel.Background = fill;
         Shadow.Opacity = fill.Opacity; Tint.Opacity = fill.Opacity * (.62 - .4 * coverLight);
         if (rebuild && desktop) { SyncScreens(); SyncWalls(); }
         RefreshBackdrops();
@@ -247,7 +251,7 @@ public partial class Player
             OpenLuma(); if (studio == null) return 26;
             TogglePanel(); if (panel is not { IsVisible: true }) return 27; panel.UpdateLayout(); panel?.Close(); if (panel != null) return 27;
             File.WriteAllText(SettingsPath, "{\"Style\":\"Messages\",\"Size\":76,\"Align\":0,\"Auto\":true,\"Wallpaper\":true,\"Font\":\"Segoe UI\",\"Pinned\":[\"Classic\",\"Constellation\"]}"); prefs = new(); ReadSettings();
-            if (prefs.Style != "Thread" || prefs.Size != 76 || !prefs.Wallpaper || prefs.Font != "Inter" || !prefs.Pinned.SetEquals(["Lines", "Constellation"])) return 28;
+            if (prefs.Style != "Thread" || prefs.Size != 76 || !prefs.Wallpaper || prefs.Font != "Auto" || !prefs.Pinned.SetEquals(["Lines", "Constellation"])) return 28;
             return 0;
         }
         finally { Leave(); File.Delete(SettingsPath); }

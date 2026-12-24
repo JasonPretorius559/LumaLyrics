@@ -22,13 +22,14 @@ public partial class Player
     sealed record Tones(string Page, string Side, string Card, string Edge, string Text, string Sub, string Chosen, string Fill, string Raised, string Link);
     static readonly Tones Day = new("#F5F5F7", "#ECECEF", "#FFFFFF", "#E3E3E8", "#1D1D1F", "#5F5F65", "#15000000", "#E6E6EA", "#FFFFFF", "#0A5CBD");
     static readonly Tones Night = new("#1C1C1E", "#252528", "#2C2C2E", "#3D3D41", "#F5F5F7", "#AEAEB4", "#22FFFFFF", "#3A3A3D", "#6A6A70", "#6CB4FF");
-    static readonly Tones Glassy = new("#00000000", "#85081E26", "#29FFFFFF", "#29FFFFFF", "#FFFFFF", "#D2FFFFFF", "#2EFFFFFF", "#29FFFFFF", "#FFFFFF", "#FFFFFF");
-    const string Blue = "#0A6CDB";
+    static readonly Tones Glass = new("#00000000", "#85081E26", "#29FFFFFF", "#29FFFFFF", "#FFFFFF", "#D2FFFFFF", "#2EFFFFFF", "#29FFFFFF", "#FFFFFF", "#FFFFFF");
     Tones tone = Day;
     static bool DarkWindows() => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
     static readonly FontFamily Glyphs = new("Segoe Fluent Icons, Segoe MDL2 Assets");
-    readonly string[] tabs = ["Now Playing", "Looks", "Desktop", "Timing", "General"];
-    static readonly string[] tabIcons = ["\uE8D6", "\uE8D2", "\uE7F4", "\uE916", "\uE713"];
+    readonly string[] tabs = ["Now Playing", "Looks", "Desktop", "Timing", "General", "Themes"];
+    /// <summary>The order in the sidebar.</summary>
+    static readonly int[] order = [0, 5, 1, 2, 3, 4];
+    static readonly string[] tabIcons = ["\uE8D6", "\uE8D2", "\uE7F4", "\uE916", "\uE713", "\uE790"];
 
     Window? studio; Grid? shell; StackPanel? page; ScrollViewer? scroll; Vista? scene2; LyricView? sample, hovered; TextBlock? saveNotice;
     int tab; bool returnToPlayer, more; string mood = "All";
@@ -53,7 +54,7 @@ public partial class Player
         ink ??= tone.Text; var c = ((SolidColorBrush)Brush(ink)).Color;
         var b = new Button
         {
-            Style = (Style)FindResource("Flat"), Content = content, Background = Brush(back), Foreground = Brush(ink), Tag = new CornerRadius(radius), Height = height,
+            Style = (Style)FindResource("Flat"), Content = content, Background = Brush(back), Foreground = Brush(ink), Tag = Cut(radius), Height = height,
             // The hover tint goes the way of the text, so it shows on light and dark alike.
             BorderBrush = c.R + c.G + c.B > 380 ? Brushes.White : Brushes.Black
         };
@@ -70,7 +71,7 @@ public partial class Player
     }
     Slider Dial(string name, double value, double min, double max, double step, Action<double> set, double width = 190)
     {
-        var s = new Slider { Style = (Style)FindResource("Slide"), Minimum = min, Maximum = max, Value = value, TickFrequency = step, IsSnapToTickEnabled = true, SmallChange = step, LargeChange = step * 5, Width = width, Background = Brush(tone.Fill), Foreground = Brush(Blue), VerticalAlignment = VerticalAlignment.Center };
+        var s = new Slider { Style = (Style)FindResource("Slide"), Minimum = min, Maximum = max, Value = value, TickFrequency = step, IsSnapToTickEnabled = true, SmallChange = step, LargeChange = step * 5, Width = width, Background = Brush(tone.Fill), Foreground = Brush(Acid), VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(s, name); s.ValueChanged += (_, _) => set(Math.Round(s.Value, 1)); return s;
     }
     Border Segments(string[] names, int current, Action<int> pick, FontFamily[]? faces = null)
@@ -81,7 +82,7 @@ public partial class Player
             int n = i; var b = Flat(names[i], () => pick(n), n == current ? tone.Raised : "#00FFFFFF", null, 8, 30); b.Padding = new Thickness(15, 0, 15, 0); b.FontSize = 13; b.FontWeight = n == current ? FontWeights.SemiBold : FontWeights.Medium;
             if (faces != null) b.FontFamily = faces[i]; AutomationProperties.SetName(b, names[i] + (n == current ? ", selected" : "")); row.Children.Add(b);
         }
-        return new Border { Child = row, Background = Brush(tone.Fill), CornerRadius = new CornerRadius(10.5), Padding = new Thickness(3), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        return new Border { Child = row, Background = Brush(tone.Fill), CornerRadius = Cut(10.5), Padding = new Thickness(3), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
     }
 
     // ---- window ------------------------------------------------------------------------------------------------
@@ -101,7 +102,7 @@ public partial class Player
             Background = Brushes.Black, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.CanResize, FontFamily = Shape.Sans, WindowStartupLocation = WindowStartupLocation.CenterScreen, UseLayoutRounding = true
         };
         WindowChrome.SetWindowChrome(studio, new WindowChrome { CaptionHeight = 0, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(0) });
-        int round = 2; DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(studio).EnsureHandle(), 33, ref round, sizeof(int));
+        Corners();
         TextOptions.SetTextFormattingMode(studio, TextFormattingMode.Ideal);
         studio.Content = shell = new Grid { ClipToBounds = true };
         studio.SizeChanged += (_, _) => Fit();
@@ -110,19 +111,20 @@ public partial class Player
         {
             if (ev.OriginalSource is TextBox or ComboBox or Slider) return;
             if (ev.Key == Key.Escape) { if (studio.WindowState == WindowState.Maximized) MaximizeStudio(); else if (tab != 0) Go(0); }
-            if (Keyboard.Modifiers == ModifierKeys.Control && ev.Key is >= Key.D1 and <= Key.D5) Go(ev.Key - Key.D1);
+            if (Keyboard.Modifiers == ModifierKeys.Control && ev.Key is >= Key.D1 and <= Key.D6) Go(order[ev.Key - Key.D1]);
         };
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += ThemeChanged;
         studio.Closed += (_, _) =>
         {
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= ThemeChanged;
-            studio = null; shell = null; saveNotice = null; page = null; sample = null; scene2 = null; scroll = null; hovered = null; nav = []; lookCards.Clear(); lookGrid = null;
+            studio = null; shell = null; saveNotice = null; page = null; sample = null; scene2 = null; scroll = null; hovered = null; nav = []; lookCards.Clear(); lookGrid = null; themeGrid = null;
             if (returnToPlayer) RestorePlayer(); else if (desktop && !exiting) { fromGallery = true; Tuck(); }
         };
         Build(); Hide(); studio.Show(); studio.Activate(); After(1500, () => WarmLooks());
     }
     void ThemeChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e) { if (e.Category == Microsoft.Win32.UserPreferenceCategory.General) Dispatcher.BeginInvoke(RefreshStudio); }
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+    void Corners() { int round = worn.Round ? 2 : 1; DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(studio!).EnsureHandle(), 33, ref round, sizeof(int)); }
     void MaximizeStudio()
     {
         if (studio != null) studio.WindowState = studio.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
@@ -148,14 +150,14 @@ public partial class Player
         var drag = new Border { Background = Brushes.Transparent, Height = 44, VerticalAlignment = VerticalAlignment.Top };
         var bar = new Grid { Background = Brush(tone.Side) }; bar.MouseLeftButtonDown += Hold;
         side.Children.Clear(); side.Margin = new Thickness(12, 20, 12, 12); side.Width = 188;
-        var brand = Label("Luma", 19, tone.Text, true); brand.FontWeight = FontWeights.Bold; brand.TextWrapping = TextWrapping.NoWrap; brand.Margin = new Thickness(11, 0, 0, 16); side.Children.Add(brand);
+        var brand = Headline("Luma", 19, tone.Text); brand.TextWrapping = TextWrapping.NoWrap; brand.Margin = new Thickness(11, 0, 0, 16); side.Children.Add(brand);
         nav = tabs.Select((name, i) =>
         {
             var text = Label(name, 14, tone.Text); text.FontWeight = i == tab ? FontWeights.SemiBold : FontWeights.Medium; var icon = Glyph(tabIcons[i], 16); icon.Width = 20;
             var b = Flat(Across(11, icon, text), () => Go(i), i == tab ? tone.Chosen : "#00FFFFFF", tone.Text, 9, 38); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Padding = new Thickness(10, 0, 10, 0); b.Margin = new Thickness(0, 0, 0, 3);
             AutomationProperties.SetName(b, name); b.ToolTip = null; return b;
         }).ToArray();
-        foreach (var b in nav) side.Children.Add(b);
+        foreach (int n in order) side.Children.Add(nav[n]);
         statusDot = new() { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center }; status = Label("", 12, tone.Sub); status.MaxWidth = 140;
         var foot = Across(10, statusDot, status); foot.VerticalAlignment = VerticalAlignment.Bottom; foot.Margin = new Thickness(23, 0, 12, 18);
         bar.Children.Add(side); bar.Children.Add(foot); body.Children.Add(bar);
@@ -163,7 +165,7 @@ public partial class Player
         if (tab != 0) room.Background = Brush(tone.Page);
         scroll!.Margin = new Thickness(0, 38, 0, 0);
         shell.Children.Add(body);
-        Button Edge(string code, string name, Action run) { var b = Flat(Glyph(code, 10), run, "#00FFFFFF", tone.Text, 0, 36); b.Width = 46; b.Padding = new Thickness(0); b.ToolTip = name; AutomationProperties.SetName(b, name); WindowChrome.SetIsHitTestVisibleInChrome(b, true); return b; }
+        Button Edge(string code, string name, Action run) { var b = Flat(Glyph(code, 10), run, "#00FFFFFF", tab == 0 ? SceneInk(true) : tone.Text, 0, 36); b.Width = 46; b.Padding = new Thickness(0); b.ToolTip = name; AutomationProperties.SetName(b, name); WindowChrome.SetIsHitTestVisibleInChrome(b, true); return b; }
         var edges = Across(0, Edge("\uE921", "Minimize", () => studio!.WindowState = WindowState.Minimized), Edge("\uE922", "Maximize or restore", MaximizeStudio), Edge("\uE8BB", "Close", () => studio?.Close()));
         edges.HorizontalAlignment = HorizontalAlignment.Right; edges.VerticalAlignment = VerticalAlignment.Top; shell.Children.Add(edges);
         Fit();
@@ -181,13 +183,13 @@ public partial class Player
         sample!.Margin = new Thickness(left + 6, 44, 24, 118); sample.Height = double.NaN;
         nowSong.MaxWidth = nowBy.MaxWidth = Math.Clamp(studio.ActualWidth - left - 470, 90, 330);
         nowRail.Width = Math.Clamp(studio.ActualWidth - left - 560, 60, 330);
-        if (tab == 1 && page?.Children.OfType<UniformGrid>().FirstOrDefault() is { } grid) grid.Columns = Math.Clamp((int)((studio.ActualWidth - left - 60) / 270), 1, 5);
+        if (tab is 1 or 5 && page?.Children.OfType<UniformGrid>().FirstOrDefault() is { } grid) grid.Columns = Math.Clamp((int)((studio.ActualWidth - left - 60) / 270), 1, 5);
     }
     void Go(int n) => Go(n, true);
     void Go(int n, bool animate)
     {
         Calm(); bool same = tab == n; tab = n; hovered = null; if (shell == null) return;
-        tone = tab == 0 ? Glassy : DarkWindows() ? Night : Day;
+        tone = tab == 0 ? Glassy : room ?? (DarkWindows() ? Night : Day);
         Frame(); nowPage.Visibility = scene2!.Visibility = tab == 0 ? Visibility.Visible : Visibility.Collapsed; scroll!.Visibility = tab == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (tab != 0) { Fill(); scroll.ScrollToTop(); }
         UpdateSource(); RefreshBackdrops(); Pace();
@@ -224,27 +226,27 @@ public partial class Player
     void Fill()
     {
         page!.Children.Clear();
-        page.MaxWidth = tab == 1 ? 1500 : 760; page.Margin = new Thickness(narrow ? 20 : 34, 8, narrow ? 20 : 34, 34);
-        new Action[] { () => { }, LooksPage, DesktopPage, TimingPage, GeneralPage }[tab](); Fit();
+        page.MaxWidth = tab is 1 or 5 ? 1500 : 760; page.Margin = new Thickness(narrow ? 20 : 34, 8, narrow ? 20 : 34, 34);
+        new Action[] { () => { }, LooksPage, DesktopPage, TimingPage, GeneralPage, ThemesPage }[tab](); Fit();
     }
 
     // ---- now playing -------------------------------------------------------------------------------------------
     Grid NowPlaying()
     {
         var g = new Grid(); tone = Glassy;
-        noticeTitle = Label("", 34, "#FFFFFF", true); noticeTitle.FontWeight = FontWeights.Bold; noticeText = Label("", 16, "#D9FFFFFF"); noticeText.Margin = new Thickness(0, 8, 0, 20); noticeText.MaxWidth = 460; noticeText.HorizontalAlignment = HorizontalAlignment.Left;
-        noticeButton = Flat("", () => noticeRun(), "#FFFFFF", "#1D1D1F", 13, 42); noticeButton.HorizontalAlignment = HorizontalAlignment.Left; noticeButton.Padding = new Thickness(18, 0, 18, 0);
+        noticeTitle = Headline("", 34, SceneInk(true)); noticeText = Label("", 16, "#D9" + SceneInk(true)[1..]); noticeText.Margin = new Thickness(0, 8, 0, 20); noticeText.MaxWidth = 460; noticeText.HorizontalAlignment = HorizontalAlignment.Left;
+        noticeButton = Flat("", () => noticeRun(), Bright, "#1D1D1F", 13, 42); noticeButton.HorizontalAlignment = HorizontalAlignment.Left; noticeButton.Padding = new Thickness(18, 0, 18, 0);
         notice = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(52, 0, 40, 90) }; foreach (UIElement x in new UIElement[] { noticeTitle, noticeText, noticeButton }) notice.Children.Add(x); g.Children.Add(notice);
-        nowArt = new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(13), Background = Brush("#2EFFFFFF"), Child = Glyph("\uE8D6", 20, "#FFFFFF") };
+        nowArt = new Border { Width = 52, Height = 52, CornerRadius = Cut(13), Background = Brush("#2EFFFFFF"), Child = Glyph("\uE8D6", 20, "#FFFFFF") };
         nowSong = Label("", 15, "#FFFFFF", true); nowBy = Label("", 13, "#D9FFFFFF"); foreach (var x in new[] { nowSong, nowBy }) { x.TextWrapping = TextWrapping.NoWrap; x.TextTrimming = TextTrimming.CharacterEllipsis; x.HorizontalAlignment = HorizontalAlignment.Left; }
-        nowDone = new Border { Background = Brushes.White, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
-        nowRail = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Brush("#40FFFFFF"), Child = nowDone, Width = 220, VerticalAlignment = VerticalAlignment.Center };
+        nowDone = new Border { Background = Brush(Bright), CornerRadius = Cut(2), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+        nowRail = new Border { Height = 4, CornerRadius = Cut(2), Background = Brush("#40FFFFFF"), Child = nowDone, Width = 220, VerticalAlignment = VerticalAlignment.Center };
         nowAt = Label("", 11, "#D9FFFFFF"); nowLength = Label("", 11, "#D9FFFFFF"); nowAt.MinWidth = nowLength.MinWidth = 27;
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; words.Children.Add(nowSong); words.Children.Add(nowBy); var time = Across(7, nowAt, nowRail, nowLength); time.Margin = new Thickness(0, 4, 0, 0); words.Children.Add(time);
         lookButton = Flat("", () => Go(1), "#29FFFFFF", "#FFFFFF", 14, 44); wallButton = Flat("", () => { prefs.Wallpaper = !prefs.Wallpaper; UpdateSource(); Gently(60); }, "#29FFFFFF", "#FFFFFF", 14, 44); foreach (var b in new[] { lookButton, wallButton }) b.Padding = new Thickness(15, 0, 15, 0);
         lookButton.ToolTip = "Change how the lyrics look";
         var bar = Across(13, nowArt, words, lookButton, wallButton); wallButton.Margin = new Thickness(8, 0, 0, 0);
-        g.Children.Add(new Border { Child = bar, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 0, 12, 26), Padding = new Thickness(11), CornerRadius = new CornerRadius(24), Background = Brush("#E6101C22"), BorderBrush = Brush("#29FFFFFF"), BorderThickness = new Thickness(1) });
+        g.Children.Add(new Border { Child = bar, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 0, 12, 26), Padding = new Thickness(11), CornerRadius = Cut(24), Background = Brush(worn.Classic ? "#E6101C22" : "#E6" + Glassy.Side[3..]), BorderBrush = Brush("#29FFFFFF"), BorderThickness = new Thickness(1) });
         return g;
     }
     string wallShown = "";
@@ -260,7 +262,7 @@ public partial class Player
         string key = prefs.Style + prefs.Wallpaper; if (key != wallShown || lookButton.Content is string)
         {
             wallShown = key; lookButton.Content = Across(8, Glyph("\uE8D2", 16), Label(prefs.Style, 14, "#FFFFFF", true));
-            string ink = prefs.Wallpaper ? "#12323C" : "#FFFFFF"; wallButton.Background = Brush(prefs.Wallpaper ? "#FFFFFF" : "#29FFFFFF"); wallButton.Foreground = Brush(ink); wallButton.Content = Across(8, Glyph("\uE7F4", 16), Label("Desktop", 14, ink, true));
+            string ink = prefs.Wallpaper ? "#12323C" : "#FFFFFF"; wallButton.Background = Brush(prefs.Wallpaper ? Bright : "#29FFFFFF"); wallButton.Foreground = Brush(ink); wallButton.Content = Across(8, Glyph("\uE7F4", 16), Label("Desktop", 14, ink, true));
             wallButton.ToolTip = prefs.Wallpaper ? "Lyrics are on your desktop. Click to take them off." : "Play the lyrics behind your desktop icons"; AutomationProperties.SetName(wallButton, prefs.Wallpaper ? "Desktop lyrics, on" : "Desktop lyrics, off");
         }
         void Say(string head, string text, string button, Action run) { noticeTitle.Text = head; noticeText.Text = text; noticeButton.Content = button; noticeButton.Visibility = button == "" ? Visibility.Collapsed : Visibility.Visible; noticeRun = run; }
@@ -279,21 +281,21 @@ public partial class Player
     void Heading(string text, string? sub = null, UIElement? right = null)
     {
         var row = new DockPanel { Margin = new Thickness(2, 0, 2, 20) }; if (right != null) { DockPanel.SetDock(right, Dock.Right); ((FrameworkElement)right).VerticalAlignment = VerticalAlignment.Bottom; row.Children.Add(right); }
-        var words = new StackPanel(); var head = Label(text, 32, tone.Text, true); head.FontWeight = FontWeights.Bold; words.Children.Add(head); if (sub != null) { var l = Label(sub, 15, tone.Sub); l.Margin = new Thickness(0, 3, 0, 0); words.Children.Add(l); }
+        var words = new StackPanel(); var head = Headline(text, 32, tone.Text); words.Children.Add(head); if (sub != null) { var l = Label(sub, 15, tone.Sub); l.Margin = new Thickness(0, 3, 0, 0); words.Children.Add(l); }
         row.Children.Add(words); page!.Children.Add(row);
     }
     /// <summary>A rounded group of rows with hairlines between them.</summary>
     StackPanel Group(string? name = null, string? foot = null)
     {
         if (name != null) { var l = Label(name, 13, tone.Sub, true); l.Margin = new Thickness(18, 4, 0, 7); page!.Children.Add(l); }
-        var rows = new StackPanel(); page!.Children.Add(new Border { Child = rows, Background = Brush(tone.Card), CornerRadius = new CornerRadius(16), Margin = new Thickness(0, 0, 0, foot == null ? 20 : 7) });
+        var rows = new StackPanel(); page!.Children.Add(new Border { Child = rows, Background = Brush(tone.Card), CornerRadius = Cut(16), Margin = new Thickness(0, 0, 0, foot == null ? 20 : 7) });
         if (foot != null) { var l = Label(foot, 12, tone.Sub); l.Margin = new Thickness(18, 0, 18, 20); page.Children.Add(l); }
         return rows;
     }
     void Entry(StackPanel into, string title, string? sub, UIElement? control, string? glyph = null, string tint = "#5F5F65")
     {
         var grid = new DockPanel { MinHeight = sub == null ? 50 : 60, Margin = new Thickness(18, 0, 18, 0) };
-        if (glyph != null) { var chip = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(9), Background = Brush(tint), Child = Glyph(glyph, 16, "#FFFFFF"), Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center }; grid.Children.Add(chip); }
+        if (glyph != null) { var chip = new Border { Width = 32, Height = 32, CornerRadius = Cut(9), Background = Brush(Tinted(tint)), Child = Glyph(glyph, 16, "#FFFFFF"), Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center }; grid.Children.Add(chip); }
         if (control != null) { DockPanel.SetDock(control, Dock.Right); ((FrameworkElement)control).VerticalAlignment = VerticalAlignment.Center; ((FrameworkElement)control).Margin = new Thickness(16, 6, 0, 6); grid.Children.Add(control); }
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 8, 0, 8) }; var head = Label(title, 15, tone.Text); head.FontWeight = FontWeights.Medium; words.Children.Add(head);
         if (sub != null) { var l = Label(sub, 13, tone.Sub); l.Margin = new Thickness(0, 2, 0, 0); words.Children.Add(l); }
@@ -318,8 +320,8 @@ public partial class Player
             if (dialog.ShowDialog(new NativeOwner(studio!)) == Forms.DialogResult.OK) box.Text = $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}";
         }, code, null, 8, 30); chip.Width = 46; chip.ToolTip = "Choose a colour"; AutomationProperties.SetName(chip, title + " colour");
         box.TextChanged += (_, _) => { if (System.Text.RegularExpressions.Regex.IsMatch(box.Text, "^#[a-fA-F0-9]{6}$")) { code = box.Text; chip.Background = Brush(code); set(code); Apply(); } };
-        var ring = new Border { Child = chip, BorderBrush = Brush(tone.Edge), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Padding = new Thickness(0) };
-        Entry(into, title, null, Across(10, ring, new Border { Child = box, Background = Brush(tone.Fill), CornerRadius = new CornerRadius(8), Height = 32, Padding = new Thickness(9, 0, 4, 0) }));
+        var ring = new Border { Child = chip, BorderBrush = Brush(tone.Edge), BorderThickness = new Thickness(1), CornerRadius = Cut(9), Padding = new Thickness(0) };
+        Entry(into, title, null, Across(10, ring, new Border { Child = box, Background = Brush(tone.Fill), CornerRadius = Cut(8), Height = 32, Padding = new Thickness(9, 0, 4, 0) }));
     }
 
     // ---- looks -------------------------------------------------------------------------------------------------
@@ -344,38 +346,38 @@ public partial class Player
         MarkLooks();
         var tune = Group();
         DialRow(tune, "Size", prefs.Size, 16, 76, 1, "", v => prefs.Size = v);
-        var dots = new StackPanel { Orientation = Orientation.Horizontal }; string[] names = ["White", "Yellow", "Coral", "Sky"], codes = ["#FFFFFF", "#F3C64E", "#FF8A6B", "#7CC4FF"];
+        var dots = new StackPanel { Orientation = Orientation.Horizontal }; string[] names = [worn.Classic ? "White" : "From the theme", "Yellow", "Coral", "Sky", "Acid", "Red", "Violet"], codes = ["#FFFFFF", "#F3C64E", "#FF8A6B", "#7CC4FF", "#B8FF2E", "#FF2A3D", "#A56BFF"];
         void Dot(string name, Brush fill, bool on, Action pick)
         {
-            var circle = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = fill, BorderBrush = Brush("#30808080"), BorderThickness = new Thickness(1) };
-            var b = Flat(new Border { Child = circle, CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(2.5), BorderBrush = on ? Brush(Blue) : Brushes.Transparent, Padding = new Thickness(2) }, () => { pick(); Apply(); RefreshStudio(); }, "#00FFFFFF", null, 17, 34); b.Padding = new Thickness(0); b.Margin = new Thickness(2, 0, 0, 0); b.ToolTip = name; AutomationProperties.SetName(b, name + (on ? ", selected" : "")); dots.Children.Add(b);
+            var circle = new Border { Width = 24, Height = 24, CornerRadius = Cut(12), Background = fill, BorderBrush = Brush("#30808080"), BorderThickness = new Thickness(1) };
+            var b = Flat(new Border { Child = circle, CornerRadius = Cut(16), BorderThickness = new Thickness(2.5), BorderBrush = on ? Brush(Acid) : Brushes.Transparent, Padding = new Thickness(2) }, () => { pick(); Apply(); RefreshStudio(); }, "#00FFFFFF", null, 17, 34); b.Padding = new Thickness(0); b.Margin = new Thickness(2, 0, 0, 0); b.ToolTip = name; AutomationProperties.SetName(b, name + (on ? ", selected" : "")); dots.Children.Add(b);
         }
         Dot("From the album art", art ?? new LinearGradientBrush(Color.FromRgb(242, 166, 90), Color.FromRgb(31, 95, 107), 60), prefs.Auto, () => prefs.Auto = true);
-        for (int i = 0; i < codes.Length; i++) { string code = codes[i]; Dot(names[i], Brush(code), !prefs.Auto && prefs.Accent == code, () => { prefs.Auto = false; prefs.Accent = code; }); }
+        for (int i = 0; i < codes.Length; i++) { string code = codes[i]; Dot(names[i], Brush(i == 0 && !worn.Classic ? "#" + worn.Lit : code), !prefs.Auto && prefs.Accent == code, () => { prefs.Auto = false; prefs.Accent = code; }); }
         Entry(tune, "Colour of the word being sung", null, dots);
         LinkRow(tune, more ? "Fewer options" : "Font and more", () => { more = !more; RefreshStudio(); });
         if (!more) return;
-        var type = Group("Type"); string[] faces = ["Inter", "Arial Rounded MT", "Georgia", "Consolas"]; string[] kinds = ["Sans", "Rounded", "Serif", "Mono"];
-        Entry(type, "Style", null, Segments(kinds, Array.IndexOf(faces, prefs.Font), n => { prefs.Font = faces[n]; Apply(); RefreshStudio(); }, faces.Select((x, i) => i == 0 ? Shape.Sans : new FontFamily(x)).ToArray()));
-        var font = new ComboBox { Style = (Style)FindResource("Pick"), ItemsSource = installed.Result.Append(prefs.Font).Append("Inter").Distinct().Order().ToArray(), SelectedItem = prefs.Font, FontSize = 14, MaxDropDownHeight = 250, Width = 230, Background = Brush(tone.Fill), Foreground = Brush(tone.Text), BorderBrush = Brush(tone.Card) }; AutomationProperties.SetName(font, "Installed fonts");
+        var type = Group("Type"); string[] faces = ["Auto", "Inter", "Arial Rounded MT", "Georgia", "Consolas"]; string[] kinds = ["By theme", "Sans", "Rounded", "Serif", "Mono"];
+        Entry(type, "Style", null, Segments(kinds, Array.IndexOf(faces, prefs.Font), n => { prefs.Font = faces[n]; Apply(); RefreshStudio(); }, faces.Select((x, i) => i < 2 ? Shape.Sans : new FontFamily(x)).ToArray()));
+        var font = new ComboBox { Style = (Style)FindResource("Pick"), ItemsSource = installed.Result.Append(prefs.Font).Append("Inter").Concat(Shape.Own).Distinct().Order().ToArray(), SelectedItem = prefs.Font, FontSize = 14, MaxDropDownHeight = 250, Width = 230, Background = Brush(tone.Fill), Foreground = Brush(tone.Text), BorderBrush = Brush(tone.Card) }; AutomationProperties.SetName(font, "Installed fonts");
         font.SelectionChanged += (_, _) => { if (font.SelectedItem is string value) { prefs.Font = value; Apply(); } }; Entry(type, "Any installed font", null, font);
         SwitchRow(type, "Bold", null, prefs.Bold, b => prefs.Bold = b); SwitchRow(type, "Italic", null, prefs.Italic, b => prefs.Italic = b);
         Entry(type, "Line up", null, Segments(["Left", "Centre", "Right"], prefs.Align, n => { prefs.Align = n; Apply(); RefreshStudio(); }));
         var ink = Group("Colours"); ColourRow(ink, "Lyrics", prefs.Text, v => prefs.Text = v); ColourRow(ink, "Word being sung", prefs.Accent, v => { prefs.Accent = v; prefs.Auto = false; }); ColourRow(ink, "Lines around it", prefs.Secondary, v => prefs.Secondary = v);
         LinkRow(ink, "Reset colours", () => { var d = new Preferences(); (prefs.Auto, prefs.Text, prefs.Accent, prefs.Secondary) = (d.Auto, d.Text, d.Accent, d.Secondary); Apply(); RefreshStudio(); });
-        var show = Group("Detail"); SwitchRow(show, "Colour the word being sung", null, prefs.Words, b => prefs.Words = b); SwitchRow(show, "Emoji for some words", "In Fisheye, Fishbowl, Slots, Flash, Moments, Thread and Labels", prefs.Emoji, b => prefs.Emoji = b); SwitchRow(show, "Show the lines around it", "In Lines and Haze", prefs.Context, b => prefs.Context = b); SwitchRow(show, "Dark backing", "Helps on busy pictures and bright windows", prefs.Shadow, b => prefs.Shadow = b);
+        var show = Group("Detail"); SwitchRow(show, "Colour the word being sung", null, prefs.Words, b => prefs.Words = b); SwitchRow(show, "Emoji for some words", "In Fisheye, Warp, Lens, Fishbowl, Tag, Slots, Flash, Moments, Thread and Labels", prefs.Emoji, b => prefs.Emoji = b); SwitchRow(show, "Show the lines around it", "In Lines and Haze", prefs.Context, b => prefs.Context = b); SwitchRow(show, "Dark backing", "Helps on busy pictures and bright windows", prefs.Shadow, b => prefs.Shadow = b);
     }
     UniformGrid Cards()
     {
         var grid = new UniformGrid { Columns = 3, Margin = new Thickness(-11, 0, -11, 0) };
         foreach (var look in Looks)
         {
-            var view = new LyricView { Host = this, Tile = look.Name, ClipToBounds = true, Margin = new Thickness(look.Name is "Poster" or "Tide" or "Marquee" or "Fishbowl" ? 0 : 14, 0, look.Name is "Poster" or "Tide" or "Marquee" or "Fishbowl" ? 0 : 14, 0) };
-            var art = new Border { Height = 168, CornerRadius = new CornerRadius(17), Background = Brush(look.Card), Child = view };
-            art.SizeChanged += (_, _) => art.Clip = new RectangleGeometry(new Rect(art.RenderSize), 17, 17);
-            var ring = new Border { Child = art, BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(23), Padding = new Thickness(3) };
-            var tick = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Background = Brush(Blue), Child = Glyph("\uE73E", 11, "#FFFFFF"), VerticalAlignment = VerticalAlignment.Center };
-            var words = new StackPanel(); var name = Label(look.Name, 15, tone.Text, true); words.Children.Add(name); words.Children.Add(Label(look.Caption, 13, tone.Sub));
+            var view = new LyricView { Host = this, Tile = look.Name, ClipToBounds = true, Margin = Inset(look.Name) };
+            var art = new Border { Height = 168, CornerRadius = Cut(17), Background = Wash(look, worn.Classic) }; var figure = Patterns.Shown(); Patterns.Lay(figure, Bare(look.Name) ? "" : look.Pattern, Array.IndexOf(Looks, look), look.Lit, worn.Light && look.Name != "Code"); var both = new Grid(); both.Children.Add(figure); both.Children.Add(view); art.Child = both;
+            art.SizeChanged += (_, _) => art.Clip = new RectangleGeometry(new Rect(art.RenderSize), Cut(17).TopLeft, Cut(17).TopLeft);
+            var ring = new Border { Child = art, BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(3), CornerRadius = Cut(23), Padding = new Thickness(3) };
+            var tick = new Border { Width = 22, Height = 22, CornerRadius = Cut(11), Background = Brush(Acid), Child = Glyph("\uE73E", 11, AcidInk), VerticalAlignment = VerticalAlignment.Center };
+            var words = new StackPanel(); var name = Label(look.Name, 15, tone.Text, true); if (look.Face is not ("Inter" or "Mono")) { name.FontWeight = FontWeights.Normal; name.FontFamily = Shape.Named(look.Face); name.FontSize = 21 * Shape.Fit(look.Face); } words.Children.Add(name); words.Children.Add(Label(look.Caption, 13, tone.Sub));
             var stack = new StackPanel(); stack.Children.Add(ring); var under = new DockPanel { Margin = new Thickness(8, 7, 8, 0), MinHeight = 40 }; DockPanel.SetDock(tick, Dock.Right); under.Children.Add(tick); under.Children.Add(words); stack.Children.Add(under);
             var card = Flat(stack, () => { prefs.Style = look.Name; Apply(); MarkLooks(); }, "#00FFFFFF", null, 24, double.NaN); card.HorizontalContentAlignment = HorizontalAlignment.Stretch; card.Padding = new Thickness(0, 0, 0, 10); AutomationProperties.SetName(card, look.Name + ". " + look.Caption);
             bool Pinned() => prefs.Pinned.Contains(look.Name); Button pin = null!; pin = Flat(Glyph(Pinned() ? "\uE735" : "\uE734", 14), () => { if (!prefs.Pinned.Remove(look.Name)) prefs.Pinned.Add(look.Name); ((TextBlock)pin.Content).Text = Pinned() ? "\uE735" : "\uE734"; Apply(); }, "#B3FFFFFF", "#1D1D1F", 15, 30);
@@ -392,7 +394,7 @@ public partial class Player
         }
         return grid;
     }
-    void MarkLooks() { foreach (var (name, ring, tick) in lookCards) { bool on = name == prefs.Style; ring.BorderBrush = on ? Brush(Blue) : Brushes.Transparent; tick.To(OpacityProperty, on ? 1 : 0, .2); } }
+    void MarkLooks() { foreach (var (name, ring, tick) in lookCards) { bool on = name == prefs.Style; ring.BorderBrush = on ? Brush(Acid) : Brushes.Transparent; tick.To(OpacityProperty, on ? 1 : 0, .2); } }
 
     // ---- desktop -----------------------------------------------------------------------------------------------
     void DesktopPage()
@@ -403,7 +405,7 @@ public partial class Player
         {
             var at = screens[i].Bounds; string id = screens[i].DeviceName; bool on = !prefs.Disabled.Contains(id), lit = on && (prefs.Wallpaper || prefs.Overlay); double w = at.Width * k - 10, h = at.Height * k - 6;
             var text = Label("Keep the music", w / 11.5, lit ? prefs.Text : tone.Sub, true); text.FontWeight = FontWeights.ExtraBold; text.HorizontalAlignment = HorizontalAlignment.Center; text.Visibility = on ? Visibility.Visible : Visibility.Hidden;
-            var b = Flat(new Border { Width = w, Height = h, CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(4), BorderBrush = Brush(tone == Night ? "#77777D" : "#1D1D1F"), Background = on && prefs.Wallpaper ? Backdrop().Brush : Brush(on ? tone.Fill : tone.Edge), Child = text }, () => { if (!prefs.Disabled.Remove(id)) prefs.Disabled.Add(id); Apply(true); RefreshStudio(); }, "#00FFFFFF", null, 9, h); b.Width = w; b.Padding = new Thickness(0);
+            var b = Flat(new Border { Width = w, Height = h, CornerRadius = Cut(9), BorderThickness = new Thickness(4), BorderBrush = Brush(tone == Night ? "#77777D" : "#1D1D1F"), Background = on && prefs.Wallpaper ? Backdrop().Brush : Brush(on ? tone.Fill : tone.Edge), Child = text }, () => { if (!prefs.Disabled.Remove(id)) prefs.Disabled.Add(id); Apply(true); RefreshStudio(); }, "#00FFFFFF", null, 9, h); b.Width = w; b.Padding = new Thickness(0);
             string name = screens[i].Primary ? "Main display" : "Display " + id.Replace(@"\\.\DISPLAY", ""); AutomationProperties.SetName(b, name + (on ? ", on" : ", off")); b.ToolTip = on ? "Click to leave this display out" : "Click to use this display"; Canvas.SetLeft(b, (at.X - all.X) * k + 5); Canvas.SetTop(b, (at.Y - all.Y) * k); map.Children.Add(b);
             if (all.Height > at.Height * 1.5) continue; var l = Label(name + (on ? "" : ", off"), 12, tone.Sub); l.Width = w; l.TextAlignment = TextAlignment.Center; l.TextWrapping = TextWrapping.NoWrap; Canvas.SetLeft(l, (at.X - all.X) * k + 5); Canvas.SetTop(l, (at.Bottom - all.Y) * k + 2); map.Children.Add(l);
         }
@@ -411,8 +413,8 @@ public partial class Player
         var choices = new UniformGrid { Rows = 1, Margin = new Thickness(12, 12, 12, 14) }; Under(wall, 64); wall.Children.Add(choices);
         void Back(string name, int n, Brush fill, UIElement? inside = null)
         {
-            bool on = prefs.Backdrop == n; var chip = new Border { Height = 56, CornerRadius = new CornerRadius(11), Background = fill, Child = inside, BorderBrush = Brush(tone.Edge), BorderThickness = new Thickness(1) };
-            var l = Label(name, 13, tone.Text, on); l.HorizontalAlignment = HorizontalAlignment.Center; l.Margin = new Thickness(0, 5, 0, 0); var stack = new StackPanel(); stack.Children.Add(new Border { Child = chip, BorderThickness = new Thickness(2.5), Padding = new Thickness(2), CornerRadius = new CornerRadius(15), BorderBrush = on ? Brush(Blue) : Brushes.Transparent }); stack.Children.Add(l);
+            bool on = prefs.Backdrop == n; var chip = new Border { Height = 56, CornerRadius = Cut(11), Background = fill, Child = inside, BorderBrush = Brush(tone.Edge), BorderThickness = new Thickness(1) };
+            var l = Label(name, 13, tone.Text, on); l.HorizontalAlignment = HorizontalAlignment.Center; l.Margin = new Thickness(0, 5, 0, 0); var stack = new StackPanel(); stack.Children.Add(new Border { Child = chip, BorderThickness = new Thickness(2.5), Padding = new Thickness(2), CornerRadius = Cut(15), BorderBrush = on ? Brush(Acid) : Brushes.Transparent }); stack.Children.Add(l);
             var b = Flat(stack, () =>
             {
                 if (n == 2)
@@ -423,7 +425,7 @@ public partial class Player
                 prefs.Backdrop = n; Apply(); RefreshStudio();
             }, "#00FFFFFF", null, 14, 90); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Padding = new Thickness(3, 2, 3, 2); AutomationProperties.SetName(b, name + " background" + (on ? ", selected" : "")); choices.Children.Add(b);
         }
-        Back("Album art", 1, coverScene ?? new LinearGradientBrush(Color.FromRgb(242, 166, 90), Color.FromRgb(31, 95, 107), 90)); Back("Look", 0, Sky(activeIndex)); Back("Colour", 3, Brush(prefs.Fill));
+        Back("Album art", 1, coverScene ?? new LinearGradientBrush(Color.FromRgb(242, 166, 90), Color.FromRgb(31, 95, 107), 90)); Back("Theme", 0, Sky(activeIndex)); Back("Colour", 3, Brush(prefs.Fill));
         var shot = prefs.Backdrop == 2 ? Backdrop().Brush : null; Back("Photo", 2, shot ?? Brush("#8FA9BD"), shot == null ? Glyph("\uEB9F", 20, "#FFFFFF") : null);
         if (prefs.Backdrop == 3) ColourRow(wall, "Background colour", prefs.Fill, v => prefs.Fill = v);
         var over = Group(); SwitchRow(over, "Overlay", "Lyrics float above your apps. Clicks pass through.", prefs.Overlay, x => { prefs.Overlay = x; Soon(); }, "\uE81E", "#6A3FC8", true);
@@ -477,7 +479,7 @@ public partial class Player
     /// <summary>Writes a strip of frames per look, so timing can be checked without a screen recording. Reports the time spent building a frame.</summary>
     void MotionTest(string[] only)
     {
-        double[] times = [7.6, 8.03, 8.12, 8.3, 8.75, 8.85, 8.95, 9.2, 10.2, 11.9, 12.15, 12.6]; var log = new System.Text.StringBuilder(); var size = new Size(900, 300);
+        Wear(); double[] times = [7.6, 8.03, 8.12, 8.3, 8.75, 8.85, 8.95, 9.2, 10.2, 11.9, 12.15, 12.6]; var log = new System.Text.StringBuilder(); var size = new Size(900, 300);
         foreach (var style in Styles.Where(x => only.Length == 0 || only.Contains(x)))
         {
             prefs.Style = style; var view = new LyricView { Host = this, Sample = true, Width = 900, Height = 300, ClipToBounds = true }; view.Measure(size); view.Arrange(new Rect(size)); var strip = new DrawingVisual();
@@ -499,7 +501,7 @@ public partial class Player
     }
     void GalleryTest()
     {
-        Glide.On = false; Show(); timer.Stop(); OpenShell(); PreviewSong(this, new RoutedEventArgs()); artist = "Luma demo"; frozen = 9.75; seconds = 9.7;
+        Glide.On = false; Wear(); Show(); timer.Stop(); OpenShell(); PreviewSong(this, new RoutedEventArgs()); artist = "Luma demo"; frozen = 9.75; seconds = 9.7;
         void Snapshot(string name) { studio!.UpdateLayout(); UpdateSource(); sample?.InvalidateVisual(); studio.UpdateLayout(); Picture(shell!, shell!.ActualWidth, shell.ActualHeight, name); }
         clock.Stop(); Snapshot("Now Playing"); clock.Reset(); cues = []; title = ""; Snapshot("Nothing playing");
         for (int i = 1; i < tabs.Length; i++) { Go(i); Snapshot(tabs[i]); }

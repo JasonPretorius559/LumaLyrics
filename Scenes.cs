@@ -27,18 +27,28 @@ public partial class Player
         public Vista()
         {
             Background = Brushes.Black; ClipToBounds = true;
-            // A dimmed scene is kept as one finished picture instead of being blended again every frame. One without dimming is a single picture already.
-            scene = new Grid(); foreach (var x in new[] { back, front, shade }) scene.Children.Add(x);
+            // The scene stands still behind the lyrics, so it is kept as one finished picture instead of being blended again every frame.
+            scene = new Grid { ClipToBounds = true }; foreach (var x in new[] { back, front, shade }) scene.Children.Add(x);
+            pattern.Visibility = Visibility.Collapsed; scene.Children.Add(pattern);
             Children.Add(scene); Children.Add(Lyrics);
             Loaded += (_, _) => cache.RenderAtScale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         }
+        readonly System.Windows.Shapes.Path pattern = new() { IsHitTestVisible = false }; string marked = "";
+        /// <summary>The pattern of the theme lies on its own scene. On covers and pictures there is none.</summary>
+        public void Mark(string kind, int figure, string colour, bool light)
+        {
+            string now = kind + figure + colour; if (now == marked) return; marked = now; Patterns.Lay(pattern, kind, figure, colour, light); if (back.Background == null) Keep();
+        }
+        bool dimmed;
+        /// <summary>A plain scene is one picture already and needs no second copy in memory.</summary>
+        void Keep() => scene.CacheMode = dimmed || pattern.Visibility == Visibility.Visible ? cache : null;
         public void Show(Brush brush, double dim)
         {
             if (front.Background == brush) return;
             back.Background = front.Background; front.Background = brush;
             // Keeping the picture finished while it changes would mean finishing it again on every frame, on every display.
             scene.CacheMode = null;
-            front.To(OpacityProperty, 1, back.Background == null ? 0 : .7, 0, null, () => { if (front.Background != brush) return; back.Background = null; scene.CacheMode = dim > 0 ? cache : null; }); shade.To(OpacityProperty, dim, .65);
+            front.To(OpacityProperty, 1, back.Background == null ? 0 : .7, 0, null, () => { if (front.Background != brush) return; back.Background = null; Keep(); }); dimmed = dim > 0; shade.To(OpacityProperty, dim, .65);
         }
     }
 
@@ -53,7 +63,7 @@ public partial class Player
     // ---- backdrops ---------------------------------------------------------------------------------------------
     (Brush Brush, double Dim) Backdrop()
     {
-        if (prefs.Backdrop == 1 && coverScene != null) return (coverScene, .36 + .3 * coverLight);
+        if (prefs.Backdrop == 1 && coverScene != null) return (coverScene, worn.Classic ? .36 + .3 * coverLight : .5 + .26 * coverLight);
         if (prefs.Backdrop == 2 && prefs.Picture != "")
         {
             if (picture.Path != prefs.Picture)
@@ -74,10 +84,11 @@ public partial class Player
     void RefreshBackdrops()
     {
         Tint.Background = coverScene; Tint.Opacity = prefs.Opacity / 100 * (.62 - .4 * coverLight);
-        // Now Playing always takes the album's colours, or the look's own when there is no cover.
-        if (tab == 0) scene2?.Show(coverScene ?? Sky(activeIndex), coverScene != null ? .24 + .42 * coverLight : 0);
+        // Now Playing always takes the album's colours in Classic, and the theme's in every other.
+        if (tab == 0) scene2?.Show(StageCover ? coverScene! : Sky(activeIndex), !StageCover ? 0 : worn.Classic ? .24 + .42 * coverLight : .5 + .26 * coverLight); if (scene2 != null) Lay(scene2, scene2.Lyrics);
         if (walls.Count + curtain.Count == 0) return;
-        var (brush, dim) = Backdrop(); foreach (var s in Sceneries) s.Show(brush, dim);
+        var (brush, dim) = Backdrop(); foreach (var s in Sceneries) { s.Show(brush, dim); Lay(s, s.Lyrics); }
+        void Lay(Vista s, LyricView v) => s.Mark(Bare(prefs.Style) || !OnSky(v) ? "" : LookOf(prefs.Style).Pattern, activeIndex, LookOf(prefs.Style).Lit, worn.Light);
     }
     /// <summary>How bright the cover is, 0 to 1. Pale covers are dimmed more, so white type stays readable.</summary>
     double coverLight;
@@ -245,13 +256,13 @@ public partial class Player
     void Furnish(Vista scene)
     {
         var top = new StackPanel { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 72, 0, 0) };
-        clockDate = Label("", 22, "#DDFFFFFF", true); clockDate.HorizontalAlignment = HorizontalAlignment.Center;
-        clockFace = Label("", 124, "#FFFFFF", true); clockFace.FontWeight = FontWeights.Bold; clockFace.HorizontalAlignment = HorizontalAlignment.Center; clockFace.Margin = new Thickness(0, -14, 0, 0);
+        clockDate = Label("", 22, "#DD" + SceneInk(false)[1..], true); clockDate.HorizontalAlignment = HorizontalAlignment.Center;
+        clockFace = Headline("", 124 / (worn.Classic || worn.Face == "Inter" ? 1 : 1.35), SceneInk(false)); clockFace.HorizontalAlignment = HorizontalAlignment.Center; clockFace.Margin = new Thickness(0, -14, 0, 0);
         top.Children.Add(clockDate); top.Children.Add(clockFace); scene.Children.Add(top);
         var now = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 56) };
         nowCover = new Border { Width = 54, Height = 54, CornerRadius = new CornerRadius(13), Margin = new Thickness(0, 0, 15, 0) };
-        nowTitle = Label("", 18, "#FFFFFF", true); nowTitle.MaxWidth = 460; nowTitle.TextWrapping = TextWrapping.NoWrap; nowTitle.TextTrimming = TextTrimming.CharacterEllipsis;
-        nowArtist = Label("", 15, "#B8FFFFFF"); nowArtist.MaxWidth = 460; nowArtist.TextWrapping = TextWrapping.NoWrap; nowArtist.TextTrimming = TextTrimming.CharacterEllipsis;
+        nowTitle = Label("", 18, SceneInk(false), true); nowTitle.MaxWidth = 460; nowTitle.TextWrapping = TextWrapping.NoWrap; nowTitle.TextTrimming = TextTrimming.CharacterEllipsis;
+        nowArtist = Label("", 15, "#B8" + SceneInk(false)[1..]); nowArtist.MaxWidth = 460; nowArtist.TextWrapping = TextWrapping.NoWrap; nowArtist.TextTrimming = TextTrimming.CharacterEllipsis;
         var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; names.Children.Add(nowTitle); names.Children.Add(nowArtist);
         now.Children.Add(nowCover); now.Children.Add(names); scene.Children.Add(now);
     }

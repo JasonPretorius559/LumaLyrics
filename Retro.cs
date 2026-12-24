@@ -22,16 +22,8 @@ public partial class Player
         }
 
         static readonly Dictionary<(double, double, double, double), Geometry> shines = new();
-        static readonly Dictionary<(Shape, Matrix, (double, double, double, double)), Geometry> bends = new();
-        /// <summary>Bending is the same work until the word moves, so the words at rest are kept.</summary>
-        static Geometry Bent(Shape s, Matrix m, Func<Point, Point> lens, (double, double, double, double) glass)
-        {
-            m = new(Math.Round(m.M11, 4), 0, 0, Math.Round(m.M22, 4), Math.Round(m.OffsetX, 1), Math.Round(m.OffsetY, 1));
-            if (bends.TryGetValue((s, m, glass), out var held)) return held;
-            if (bends.Count > 60) bends.Clear(); return bends[(s, m, glass)] = s.Bend(m, lens);
-        }
         /// <summary>Words pass behind a glass lens. Their outlines are bent point by point, so letters bulge towards the middle.</summary>
-        void Lens(Row r, int k, bool across)
+        void Bowl(Row r, int k, bool across)
         {
             double slide = 0; for (int d = 0; d > -5; d--) if (Near(r, k, d) is { } x) slide += 1 - Ease.Spring(Age(x.Row, x.Word), 14, .76);
             double ry = h * (across ? .43 : .4), rx = Math.Min(w * .46, ry * (across ? 1.5 : 1.9)), size = Math.Min(h * .3, fs * 1.6), mx = cx;
@@ -88,7 +80,7 @@ public partial class Player
         /// <summary>Three drums. A word drops into its window and rolls the last one out, and the fourth window pays out an emoji.</summary>
         void Slots(Row r, int k)
         {
-            double high = Math.Min(h * .66, w * .3), gap = high * .07, coin = tile ? 0 : Math.Min(high * .72, w * .15), reel = (w * .94 - (coin > 0 ? coin + gap : 0) - gap * 2) / 3, top = cy - high / 2, left = w * .03, round = high * .12; int start = k / 3 * 3; Color drum = Color.FromRgb(250, 246, 238), ink = Color.FromRgb(34, 26, 30);
+            double high = Math.Min(h * .66, w * .3), gap = high * .07, coin = tile ? 0 : Math.Min(high * .72, w * .15), reel = (w * .94 - (coin > 0 ? coin + gap : 0) - gap * 2) / 3, top = cy - high / 2, left = w * .03, round = high * (kind.Round ? .12 : .02); int start = k / 3 * 3; Color drum = kind.Round ? Color.FromRgb(250, 246, 238) : Color.FromRgb(206, 214, 224), ink = kind.Round ? Color.FromRgb(34, 26, 30) : Color.FromRgb(10, 10, 13);
             Box(left - gap, top - gap, w * .94 + gap * 2, high + gap * 2, round * 1.7, tile ? fg : dark, tile ? .16 : .5);
             for (int j = 0; j < (coin > 0 ? 4 : 3); j++)
             {
@@ -103,7 +95,7 @@ public partial class Player
                     if (before != null && shown >= 0 && drop < 1) Face(before, shown, drop * high, a < 0 ? .28 : .28 * (1 - Ease.Clamp(drop))); if (a >= 0) Face(r, n, (drop - 1) * high, 1);
                 }
                 // The drum curves away at the top and bottom.
-                var curve = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) }; foreach (var (v, at) in new[] { (.42, 0.0), (0.0, .3), (0.0, .7), (.42, 1.0) }) curve.GradientStops.Add(new(Ink(Color.FromRgb(70, 48, 40), v).Color, at)); curve.Freeze(); dc.DrawRectangle(curve, null, new Rect(x, top, wide, high));
+                var curve = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) }; foreach (var (v, at) in kind.Round ? new[] { (.42, 0.0), (0.0, .3), (0.0, .7), (.42, 1.0) } : [(.86, 0.0), (0.0, .34), (0.0, .6), (.86, 1.0)]) curve.GradientStops.Add(new(Ink(kind.Round ? Color.FromRgb(70, 48, 40) : Color.FromRgb(6, 6, 9), v).Color, at)); curve.Freeze(); dc.DrawRectangle(curve, null, new Rect(x, top, wide, high));
                 dc.Pop(); if (glow > .01) dc.DrawRoundedRectangle(null, Line(prefs.Words ? hi : fg, glow, high * .03), new Rect(x, top, wide, high), round, round);
             }
         }
@@ -179,7 +171,7 @@ public partial class Player
             double left = w * .42, room = w * .55, size = Math.Min(fs * 1.9, h * .46), middle = cy - (tile ? 0 : h * .07);
             void Swarm(int j, double a, double leave)
             {
-                var s = Shape.Of(r.Words[j].Text.Trim(), heavy); double z = Math.Min(size, room / Math.Max(1, s.Width) * 100), k2 = z / 100, x = left + (room - s.Width * k2) / 2, y = middle + z * .35; var dots = s.Dots(); double step = k2 * (dots.Length > 0 ? Math.Sqrt(s.Outline.Bounds.Width * s.Outline.Bounds.Height * .42 / dots.Length) : 1); var brush = (prefs.Words ? hi : fg, 1 - leave);
+                var s = Shape.Of(r.Words[j].Text.Trim(), heavy); double z = Math.Min(size, room / Math.Max(1, s.Width) * 100), k2 = z / 100, x = left + (room - s.Width * k2) / 2, y = middle + z * .35; var dots = s.Dots(); double step = k2 * (dots.Length > 0 ? Math.Sqrt(s.Bounds.Width * s.Bounds.Height * .42 / dots.Length) : 1); var brush = (prefs.Words ? hi : fg, 1 - leave);
                 for (int n = 0; n < dots.Length; n++)
                 {
                     double seed = n * .618034 % 1, u = Ease.Out((a - seed * .12) / .4); if (u <= 0) continue; var goal = new Point(x + dots[n].X * k2, y + dots[n].Y * k2 - leave * leave * h * .1 * seed); var from = Home((int)(n * 7919L % total), total); var p = from + (goal - from) * u; p.Y -= Math.Sin(u * Math.PI) * h * .1 * (seed - .5); Stamp(brush, Away(p), Ease.Lerp(grain, step * .56, u));
