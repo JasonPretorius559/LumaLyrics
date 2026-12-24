@@ -8,7 +8,7 @@ namespace Luma;
 /// <summary>Fits the animation to the machine: its refresh rate, graphics, power source and how well it is keeping up.</summary>
 public partial class Player
 {
-    /// <summary>0 draws everything, 1 leaves out blur, 2 also draws at 30 frames a second.</summary>
+    /// <summary>0 draws everything, 1 leaves out blur, 2 draws everything in its simplest form.</summary>
     int quality; int strain, slow;
     bool plain, saving, battery, locked;
     double cap, vsync = 1000 / 60d; TimeSpan lastDrawn, windowStart; int windowFrames;
@@ -30,7 +30,7 @@ public partial class Player
     }
     /// <summary>Smoothness is 0 for automatic, 1 for the smoothest and 2 to save power.</summary>
     static (int Quality, double Cap) Fit(int smoothness, bool plain, bool saving, bool battery, int strain) =>
-        smoothness == 1 ? (0, 0) : smoothness == 2 || plain || saving || strain >= 2 ? (2, 30) : (strain, battery ? 60 : 0);
+        smoothness == 1 ? (0, 0) : smoothness == 2 || plain || saving || strain >= 3 ? (2, 30) : (strain, battery ? 60 : 0);
 
     /// <summary>Building a page or a window holds up a few frames. That says nothing about the lyrics, so counting starts again.</summary>
     void Calm() { windowStart = lastDrawn; windowFrames = 0; slow = 0; }
@@ -51,10 +51,11 @@ public partial class Player
         double aim = cap > 0 ? Math.Max(vsync, Math.Ceiling(800 / cap / vsync) * vsync) : vsync;
         // High refresh rates have room to spare: only step in when motion is no longer smooth to the eye.
         slow = span / windowFrames > Math.Max(aim * 1.3, 21) ? slow + 1 : 0;
-        // One rough patch can come from another app. Two in a row mean this PC needs a lighter look.
-        if (slow >= 2 && strain < 2 && prefs.Smoothness == 0) { slow = 0; strain++; eased = DateTime.UtcNow; Settle(); }
+        // One rough patch can come from another app. Two in a row mean this PC needs a lighter look. Half the rate is the last resort:
+        // it only looks better than what there is when that is hardly more than half already.
+        if (slow >= 2 && (strain < 2 || strain == 2 && span / windowFrames > 27) && prefs.Smoothness == 0) { slow = 0; strain++; eased = DateTime.UtcNow; Settle(); }
         windowStart = at; windowFrames = 0; return true;
     }
     static bool TestPace() => Fit(0, false, false, false, 0) == (0, 0) && Fit(0, false, false, true, 0) == (0, 60) && Fit(0, false, false, true, 1) == (1, 60) &&
-        Fit(0, true, false, false, 0) == (2, 30) && Fit(0, false, true, true, 0) == (2, 30) && Fit(1, true, true, true, 2) == (0, 0) && Fit(2, false, false, false, 0) == (2, 30);
+        Fit(0, true, false, false, 0) == (2, 30) && Fit(0, false, true, true, 0) == (2, 30) && Fit(0, false, false, false, 2) == (2, 0) && Fit(0, false, false, false, 3) == (2, 30) && Fit(1, true, true, true, 2) == (0, 0) && Fit(2, false, false, false, 0) == (2, 30);
 }

@@ -79,14 +79,14 @@ sealed class Shape
         double track = simple && face.FontFamily.Source.Contains("#Inter") ? -2.8 : 0;
         double coarse = face.FontFamily.Source.Contains("#Protest") ? .32 : face.FontFamily.Source.Contains("#Rubik") || face.FontFamily.Source.Contains("#Metal") || face.FontFamily.Source.Contains("#Rye") || face.FontFamily.Source.Contains("#Shrik") ? .14 : 0;
         var parts = new List<(Geometry, double, double)>();
-        var group = new GeometryGroup { FillRule = FillRule.Nonzero };
+        var whole = new StreamGeometry { FillRule = FillRule.Nonzero }; var pen = whole.Open();
         double x = 0;
         void AddPart(string s, double at, double width)
         {
             var ft = Lay(s);
             var g = ft.BuildGeometry(new Point(0, -ft.Baseline)) ?? Geometry.Empty;
-            g.Freeze(); if (coarse > 0) g = Thin(g, s, face, coarse); parts.Add((g, at, width));
-            var placed = g.CloneCurrentValue(); placed.Transform = new TranslateTransform(at, 0); group.Children.Add(placed);
+            g.Freeze(); if (coarse > 0) g = Thin(g, s, face, coarse);
+            var one = new StreamGeometry { FillRule = FillRule.Nonzero }; using (var o = one.Open()) Trace(g, o, 0); one.Freeze(); parts.Add((one, at, width)); Trace(one, pen, at);
         }
         if (simple && text.Length > 1)
         {
@@ -101,8 +101,29 @@ sealed class Shape
             x = before + track * (text.Length - 1);
         }
         else { x = Lay(text).WidthIncludingTrailingWhitespace; AddPart(text, 0, x); }
-        group.Freeze();
-        return cache[(text, face)] = new Shape { Outline = group, Letters = parts.ToArray(), Width = x };
+        pen.Close(); whole.Freeze();
+        return cache[(text, face)] = new Shape { Outline = whole, Letters = parts.ToArray(), Width = x };
+    }
+
+    /// <summary>Copies an outline into one compact path. Windows unpacks any other kind of shape again each time it is measured or drawn.</summary>
+    static void Trace(Geometry from, StreamGeometryContext to, double right)
+    {
+        var path = PathGeometry.CreateFromGeometry(from); var m = path.Transform?.Value ?? Matrix.Identity; m.Translate(right, 0);
+        Point[] All(IEnumerable<Point> points) => points.Select(m.Transform).ToArray();
+        foreach (var figure in path.Figures)
+        {
+            to.BeginFigure(m.Transform(figure.StartPoint), figure.IsFilled, figure.IsClosed);
+            foreach (var part in figure.Segments)
+                switch (part)
+                {
+                    case LineSegment x: to.LineTo(m.Transform(x.Point), x.IsStroked, x.IsSmoothJoin); break;
+                    case PolyLineSegment x: to.PolyLineTo(All(x.Points), x.IsStroked, x.IsSmoothJoin); break;
+                    case BezierSegment x: to.BezierTo(m.Transform(x.Point1), m.Transform(x.Point2), m.Transform(x.Point3), x.IsStroked, x.IsSmoothJoin); break;
+                    case PolyBezierSegment x: to.PolyBezierTo(All(x.Points), x.IsStroked, x.IsSmoothJoin); break;
+                    case QuadraticBezierSegment x: to.QuadraticBezierTo(m.Transform(x.Point1), m.Transform(x.Point2), x.IsStroked, x.IsSmoothJoin); break;
+                    case PolyQuadraticBezierSegment x: to.PolyQuadraticBezierTo(All(x.Points), x.IsStroked, x.IsSmoothJoin); break;
+                }
+        }
     }
 
     static readonly Dictionary<(string, Typeface), Geometry> thinned = new();
@@ -215,9 +236,9 @@ sealed class Layer(DrawingContext dc, LyricView view)
         view.Note((long)Math.Round(m.M11 * 32768)); view.Note((long)Math.Round(m.M12 * 32768)); view.Note((long)Math.Round(m.M21 * 32768)); view.Note((long)Math.Round(m.M22 * 32768)); Note(m.OffsetX); Note(m.OffsetY); dc.PushTransform(t);
     }
     public void PushOpacity(double x) { view.Note(3); view.Note((long)(x * 255)); dc.PushOpacity(x); }
-    public void PushClip(Geometry g) { if (g.CanFreeze) g.Freeze(); view.Note(4); Note(g); dc.PushClip(g); }
+    public void PushClip(Geometry g) { if (g.CanFreeze) g.Freeze(); view.Note(4); Note(g); view.Keep(g); dc.PushClip(g); }
     public void Pop() { view.Note(5); dc.Pop(); }
-    public void DrawGeometry(Brush? b, Pen? p, Geometry g) { if (g.CanFreeze) g.Freeze(); view.Note(6); Note(b); Note(p); Note(g); dc.DrawGeometry(b, p, g); }
+    public void DrawGeometry(Brush? b, Pen? p, Geometry g) { if (g.CanFreeze) g.Freeze(); view.Note(6); Note(b); Note(p); Note(g); view.Keep(g); dc.DrawGeometry(b, p, g); }
     public void DrawEllipse(Brush? b, Pen? p, Point c, double x, double y) { view.Note(7); Note(b); Note(p); Note(c); Note(x); Note(y); dc.DrawEllipse(b, p, c, x, y); }
     public void DrawRectangle(Brush? b, Pen? p, Rect r) { view.Note(8); Note(b); Note(p); Note(r); dc.DrawRectangle(b, p, r); }
     public void DrawRoundedRectangle(Brush? b, Pen? p, Rect r, double x, double y) { view.Note(9); Note(b); Note(p); Note(r); Note(x); dc.DrawRoundedRectangle(b, p, r, x, y); }
@@ -232,6 +253,8 @@ public class LyricView : FrameworkElement
     internal Player? Host;
     internal bool Sample, Overlay, Live, Wall;
     internal string? Tile, Skin;
+    /// <summary>For words on the shared sheet: the places in other windows where they are seen.</summary>
+    internal LyricView[]? Stands;
     readonly DrawingVisual[] under = [new(), new()]; readonly object?[] figures = new object?[2]; readonly bool[] shownNow = new bool[2];
     readonly DrawingVisual main = new(); readonly DrawingVisual[] soft = new DrawingVisual[7];
     int used, dirty;
@@ -243,10 +266,10 @@ public class LyricView : FrameworkElement
     internal void Note(long x) => mark = (long)System.Numerics.BitOperations.RotateLeft((ulong)(mark ^ x) * 0x9E3779B97F4A7C15, 29);
     public LyricView()
     {
-        foreach (var x in under) AddVisualChild(x); AddVisualChild(main); for (int i = 0; i < soft.Length; i++) AddVisualChild(soft[i] = new DrawingVisual());
+        AddVisualChild(vault); foreach (var x in under) AddVisualChild(x); AddVisualChild(main); for (int i = 0; i < soft.Length; i++) AddVisualChild(soft[i] = new DrawingVisual());
     }
-    protected override int VisualChildrenCount => soft.Length + 3;
-    protected override Visual GetVisualChild(int index) => index < 2 ? under[index] : index == 2 ? main : soft[index - 3];
+    protected override int VisualChildrenCount => soft.Length + 4;
+    protected override Visual GetVisualChild(int index) => index == 0 ? vault : index < 3 ? under[index - 1] : index == 3 ? main : soft[index - 4];
     /// <summary>The whole area takes the pointer. Painting something invisible for that would have Windows compose all of it again on every frame.</summary>
     protected override HitTestResult HitTestCore(PointHitTestParameters at) => new PointHitTestResult(this, at.HitPoint);
     /// <summary>Linework behind the words. It is drawn once for as long as its key stays the same, kept as a picture, and then only moved and faded.</summary>
@@ -260,6 +283,28 @@ public class LyricView : FrameworkElement
         place = new(Math.Round(place.M11, 4), 0, 0, Math.Round(place.M22, 4), Math.Round(place.OffsetX, 2), Math.Round(place.OffsetY, 2)); opacity = Math.Round(opacity, 3);
         if (v.Transform?.Value != place) v.Transform = new MatrixTransform(place); if (v.Opacity != opacity) v.Opacity = opacity;
         Note(key.GetHashCode()); Note((long)(place.M11 * 32768)); Note((long)(place.M22 * 32768)); Note((long)(opacity * 1000));
+    }
+    readonly ContainerVisual vault = new() { Opacity = 0 }; readonly Dictionary<Geometry, int> outlines = new(); readonly List<Geometry> steady = new(); int frame, stored;
+    /// <summary>
+    /// WPF lets go of a frame before it takes the next one, and with it of every outline in it, so each letter would be sent to the
+    /// renderer again on every frame. An outline that comes back is held by a drawing nobody sees, and is sent once.
+    /// </summary>
+    internal void Keep(Geometry g)
+    {
+        if (Tile != null || !g.IsFrozen || g is RectangleGeometry or EllipseGeometry or LineGeometry) return;
+        // Minus one marks what is held already. A shape made for one frame only is never held.
+        if (!outlines.TryGetValue(g, out int last)) outlines[g] = frame; else if (last >= 0 && last == frame - 1) { outlines[g] = -1; steady.Add(g); } else if (last >= 0) outlines[g] = frame;
+    }
+    void Store()
+    {
+        if (steady.Count > 0)
+        {
+            var held = new DrawingVisual(); using (var dc = held.RenderOpen()) foreach (var x in steady) dc.DrawGeometry(Brushes.Black, null, x);
+            vault.Children.Add(held); stored += steady.Count; steady.Clear();
+        }
+        if (++frame % 300 != 0) return;
+        if (stored > 500) { vault.Children.Clear(); outlines.Clear(); stored = 0; }
+        else foreach (var x in outlines.Where(x => x.Value >= 0 && x.Value < frame - 2).Select(x => x.Key).ToArray()) outlines.Remove(x);
     }
     readonly (int Radius, Layer Context)[] open = new (int, Layer)[7];
     /// <summary>A layer with a real blur, or null once this frame's few layers are taken. Words with much the same blur share one, which spares the graphics card.</summary>
@@ -283,7 +328,7 @@ public class LyricView : FrameworkElement
         // A drawing only replaces the one on screen once it is closed.
         // Skipping single frames would break the even beat of a movement that is just coming to rest, so it has to be still for a moment first.
         still = mark == shown && !Fresh ? still + 1 : 0; if (still > 12) return;
-        shown = mark; Fresh = false; Drawn++; dc.Close();
+        shown = mark; Fresh = false; Drawn++; Store(); dc.Close();
         for (int i = 0; i < used; i++) open[i].Context.Close();
         for (int i = used; i < dirty; i++) { using (soft[i].RenderOpen()) { } soft[i].Effect = null; }
         dirty = used;

@@ -152,7 +152,7 @@ public partial class Player
         /// <summary>Dust leaves a playing record, or a rose, and settles as the word being sung. It parts around the pointer.</summary>
         void Dust(Row r, int k, double age, bool leaving)
         {
-            bool rose = style == "Rose"; Point cursor = new(-1e4, -1e4); if (view.IsMouseOver) cursor = Mouse.GetPosition(view); else if ((view.Overlay || view.Wall) && !view.Sample && PresentationSource.FromVisual(view) != null) { var pt = System.Windows.Forms.Cursor.Position; cursor = view.PointFromScreen(new Point(pt.X, pt.Y)); }
+            bool rose = style == "Rose"; Point cursor = new(-1e4, -1e4); if (view.Stands is { } seen) { var pt = System.Windows.Forms.Cursor.Position; foreach (var x in seen) if (PresentationSource.FromVisual(x) != null && x.PointFromScreen(new Point(pt.X, pt.Y)) is var p && new Rect(x.RenderSize).Contains(p)) cursor = p; } else if (view.IsMouseOver) cursor = Mouse.GetPosition(view); else if ((view.Overlay || view.Wall) && !view.Sample && PresentationSource.FromVisual(view) != null) { var pt = System.Windows.Forms.Cursor.Position; cursor = view.PointFromScreen(new Point(pt.X, pt.Y)); }
             double radius = Math.Min(h * .42, w * .17), hubX = w * .2, reach = Math.Max(34, h * .22), grain = Math.Clamp(h / 230, .6, 2), spin = t * .5; var hub = new Point(hubX, cy);
             Point Away(Point p) { var v = p - cursor; double d = v.Length; if (d >= reach || d < .01) return p; double push = 1 - d / reach; return p + v / d * push * push * reach * .6; }
             Point Home(int j, int of)

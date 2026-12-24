@@ -105,7 +105,7 @@ public partial class Player
         Corners();
         TextOptions.SetTextFormattingMode(studio, TextFormattingMode.Ideal);
         studio.Content = shell = new Grid { ClipToBounds = true };
-        studio.SizeChanged += (_, _) => Fit();
+        studio.SizeChanged += (_, _) => { DropStage(); Fit(); };
         studio.StateChanged += (_, _) => { if (shell != null) shell.Margin = new Thickness(studio?.WindowState == WindowState.Maximized ? 7 : 0); Pace(); };
         studio.KeyDown += (_, ev) =>
         {
@@ -132,8 +132,9 @@ public partial class Player
 
     void Build()
     {
-        if (shell == null) return;
+        if (shell == null) return; DropStage();
         scene2 = new Vista(); scene2.Lyrics.Host = this; scene2.Lyrics.Sample = true; sample = scene2.Lyrics; sample.VerticalAlignment = VerticalAlignment.Stretch;
+        sample.SizeChanged += (_, _) => TrimStage();
         nowPage = NowPlaying();
         page = new StackPanel(); scroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, PanningMode = PanningMode.VerticalOnly, Focusable = false };
         scroll.Resources[typeof(ScrollBar)] = FindResource("Bar"); Glide.Smooth(scroll);
@@ -188,7 +189,7 @@ public partial class Player
     void Go(int n) => Go(n, true);
     void Go(int n, bool animate)
     {
-        Calm(); bool same = tab == n; tab = n; hovered = null; if (shell == null) return;
+        Calm(); if (tab != n) DropStage(); bool same = tab == n; tab = n; hovered = null; if (shell == null) return;
         tone = tab == 0 ? Glassy : room ?? (DarkWindows() ? Night : Day);
         Frame(); nowPage.Visibility = scene2!.Visibility = tab == 0 ? Visibility.Visible : Visibility.Collapsed; scroll!.Visibility = tab == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (tab != 0) { Fill(); scroll.ScrollToTop(); }
@@ -258,7 +259,7 @@ public partial class Player
         if (tab != 0) return;
         nowSong.Text = title == "" ? "Nothing playing" : title; nowBy.Text = title == "" ? "Open Spotify to begin" : artist == "" ? "Now playing" : artist;
         nowArt.Background = Cover.Background ?? Brush("#2EFFFFFF"); nowArt.Child.Visibility = Cover.Background == null ? Visibility.Visible : Visibility.Hidden;
-        nowAt.Text = TimeLabel(seconds); nowLength.Text = duration > 0 ? TimeLabel(duration) : "–:––"; nowDone.Width = duration > 0 ? Math.Clamp(seconds / duration, 0, 1) * nowRail.Width : 0;
+        nowAt.Text = TimeLabel(seconds); nowLength.Text = duration > 0 ? TimeLabel(duration) : "–:––"; double done = duration > 0 ? Math.Round(Math.Clamp(seconds / duration, 0, 1) * nowRail.Width) : 0; if (nowDone.Width != done) nowDone.Width = done;
         string key = prefs.Style + prefs.Wallpaper; if (key != wallShown || lookButton.Content is string)
         {
             wallShown = key; lookButton.Content = Across(8, Glyph("\uE8D2", 16), Label(prefs.Style, 14, "#FFFFFF", true));

@@ -56,9 +56,10 @@ public partial class Player
     readonly List<Window> curtain = new();
     Brush? coverScene; (string Path, Brush? Brush) picture;
     TextBlock? clockFace, clockDate, nowTitle, nowArtist; Border? nowCover;
-    IEnumerable<Vista> Sceneries => walls.Values.Concat(curtain).Select(x => (Vista)x.Content);
+    IEnumerable<Vista> Sceneries => walls.Values.Concat(curtain).Select(x => x.Content).OfType<Vista>();
     IEnumerable<LyricView> Stages => mirrors.Values.Where(x => x.IsVisible).Select(x => (LyricView)x.Content)
-        .Concat(walls.Where(x => !covered.Contains(x.Key)).Select(x => x.Value).Concat(curtain).Select(x => ((Vista)x.Content).Lyrics).Where(x => x.IsVisible));
+        .Concat(walls.Where(x => !covered.Contains(x.Key)).Select(x => x.Value).Concat(curtain).Select(x => ((Vista)x.Content).Lyrics).Where(x => x.IsVisible))
+        .Where(x => x.Host != null).Concat(SheetParts.Where(x => !x.Words.Sample && x.Words.IsVisible && !(x.Words.Wall && walls.Count <= covered.Count)).Select(x => x.Words));
 
     // ---- backdrops ---------------------------------------------------------------------------------------------
     (Brush Brush, double Dim) Backdrop()
@@ -86,6 +87,7 @@ public partial class Player
         Tint.Background = coverScene; Tint.Opacity = prefs.Opacity / 100 * (.62 - .4 * coverLight);
         // Now Playing always takes the album's colours in Classic, and the theme's in every other.
         if (tab == 0) scene2?.Show(StageCover ? coverScene! : Sky(activeIndex), !StageCover ? 0 : worn.Classic ? .24 + .42 * coverLight : .5 + .26 * coverLight); if (scene2 != null) Lay(scene2, scene2.Lyrics);
+        TrimStage();
         if (walls.Count + curtain.Count == 0) return;
         var (brush, dim) = Backdrop(); foreach (var s in Sceneries) { s.Show(brush, dim); Lay(s, s.Lyrics); }
         void Lay(Vista s, LyricView v) => s.Mark(Bare(prefs.Style) || !OnSky(v) ? "" : LookOf(prefs.Style).Pattern, activeIndex, LookOf(prefs.Style).Lit, worn.Light);
@@ -164,7 +166,7 @@ public partial class Player
     {
         var screens = Forms.Screen.AllScreens.Where(x => prefs.Wallpaper && !prefs.Disabled.Contains(x.DeviceName)).ToArray();
         foreach (var key in walls.Keys.ToArray())
-            if (!screens.Any(x => x.DeviceName == key) || !IsWindow(new WindowInteropHelper(walls[key]).Handle)) { if (!Step()) continue; walls[key].Close(); walls.Remove(key); wallsAt = ""; }
+            if (!screens.Any(x => x.DeviceName == key) || !IsWindow(new WindowInteropHelper(walls[key]).Handle)) { if (!Step()) continue; DropSheet(); walls[key].Close(); walls.Remove(key); wallsAt = ""; }
         if (screens.Length == 0) return;
         // Asking Explorer for its layer and placing the windows takes a while, and is only needed when the displays changed.
         string places = string.Join("|", screens.Select(x => x.DeviceName + x.Bounds)); if (places == wallsAt && screens.All(x => walls.ContainsKey(x.DeviceName))) { RefreshBackdrops(); return; }
@@ -174,9 +176,7 @@ public partial class Player
             if (!walls.TryGetValue(screen.DeviceName, out var wall))
             {
                 if (!Step()) continue;
-                var scene = new Vista(); scene.Lyrics.Host = this;
-                scene.SizeChanged += (_, _) => scene.Lyrics.Height = scene.ActualHeight * .5;
-                wall = new Window { Content = scene, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Background = Brushes.Black, Width = 10, Height = 10, Left = -20000, Top = -20000, Title = "Luma wallpaper" };
+                wall = new Window { Content = WallScene(), WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Background = Brushes.Black, Width = 10, Height = 10, Left = -20000, Top = -20000, Title = "Luma wallpaper" };
                 walls.Add(screen.DeviceName, wall);
                 var made = new WindowInteropHelper(wall).EnsureHandle();
                 SetWindowLong(made, -16, GetWindowLong(made, -16) & ~unchecked((int)0x80C40000) | 0x40000000);
@@ -189,12 +189,33 @@ public partial class Player
         if (screens.All(x => walls.ContainsKey(x.DeviceName))) wallsAt = places;
         RefreshBackdrops();
     }
+    Vista WallScene()
+    {
+        var scene = new Vista(); scene.Lyrics.Host = this; scene.Lyrics.Visibility = wallWords ? Visibility.Visible : Visibility.Hidden;
+        scene.SizeChanged += (_, _) => scene.Lyrics.Height = scene.ActualHeight * .5; return scene;
+    }
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(System.Drawing.Point at);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint which);
+    bool buried; DateTime dug;
+    /// <summary>Runs with the slow timer: Luma's own window rests while other windows lie over all of it.</summary>
+    void WatchWindow()
+    {
+        if (!ShellShown || curtain.Count > 0) { buried = curtain.Count > 0; return; }
+        if ((DateTime.UtcNow - dug).TotalMilliseconds < 200) return; dug = DateTime.UtcNow;
+        var handle = new WindowInteropHelper(studio!).Handle; if (!GetWindowRect(handle, out var r)) { buried = false; return; }
+        bool seen = false;
+        for (int x = 0; x < 9 && !seen; x++) for (int y = 0; y < 7 && !seen; y++)
+            seen = GetAncestor(WindowFromPoint(new(r.Left + 12 + (r.Right - r.Left - 24) * x / 8, r.Top + 12 + (r.Bottom - r.Top - 24) * y / 6)), 2) == handle;
+        buried = !seen;
+    }
     /// <summary>Runs with the slow timer: recovers from an Explorer restart and rests while a maximized window hides the wallpaper.</summary>
     void WatchWalls()
     {
         covered.Clear();
         if (walls.Count == 0) return;
-        if (walls.Values.Any(x => !IsWindow(new WindowInteropHelper(x).Handle))) { SyncWalls(); return; }
+        // The lock view lies over everything.
+        if (curtain.Count > 0) { covered.UnionWith(walls.Keys); return; }
+        if (walls.Values.Any(x => !IsWindow(new WindowInteropHelper(x).Handle)) || wallsAt == "" && !unfinished) { SyncWalls(); return; }
         if ((DateTime.UtcNow - looked).TotalMilliseconds > 400)
         {
             looked = DateTime.UtcNow; hidden.Clear();

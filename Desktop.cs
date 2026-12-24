@@ -165,7 +165,7 @@ public partial class Player
         ReadSettings();
         desktop = true; shift = prefs.Remember ? prefs.Offset : 0;
         saveTimer.Tick += (_, _) => SaveSettings();
-        timer.Tick += (_, _) => { Tune(); WatchWalls(); WatchCurtain(); Pace(); };
+        timer.Tick += (_, _) => { Tune(); WatchWindow(); WatchWalls(); WatchCurtain(); Compose(); Pace(); };
         tray = new Forms.NotifyIcon { Icon = AppIcon(), Text = "Luma Lyrics", Visible = true };
         tray.MouseClick += (_, e) => { if (e.Button is Forms.MouseButtons.Left or Forms.MouseButtons.Right) TogglePanel(); };
         ListenForKeys();
@@ -179,14 +179,14 @@ public partial class Player
             keys?.Dispose(); keys = null; Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged; Microsoft.Win32.SystemEvents.SessionSwitch -= SessionChanged; System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= NetworkChanged;
             timer.Stop(); if (drawing) CompositionTarget.Rendering -= Frame; pending?.Cancel(); SaveSettings(); exiting = true; panel?.Close(); studio?.Close();
             tray.Visible = false; tray.Dispose();
-            foreach (var m in mirrors.Values.Concat(walls.Values).Concat(curtain)) m.Close();
+            DropSheet(); foreach (var m in mirrors.Values.Concat(walls.Values).Concat(curtain)) m.Close();
             if (walls.Count > 0) RepaintDesktop();
             if (held) SetThreadExecutionState(0x80000000);
         };
     }
     bool Moving => playing || clock.IsRunning;
     bool ShellShown => studio is { IsVisible: true } && studio.WindowState != WindowState.Minimized;
-    bool SampleMoves => ShellShown && (hovered != null || Moving && sample?.IsVisible == true);
+    bool SampleMoves => ShellShown && !buried && (hovered != null || Moving && sample?.IsVisible == true);
     bool LyricsMove => cues.Length > 0 && prefs.Show && Moving && (StageView.IsVisible && WindowState != WindowState.Minimized || Stages.Any());
     /// <summary>Follow the display's refresh while something moves, and release it when nothing does.</summary>
     void Pace()
@@ -200,7 +200,11 @@ public partial class Player
     {
         // WPF can raise this more than once for the same frame.
         var at = ((RenderingEventArgs)e).RenderingTime; if (at == lastFrame || !Due(at)) return;
-        if (SampleMoves) { if (sample?.IsVisible == true) sample.Redraw(); hovered?.Redraw(); }
+        if (SampleMoves)
+        {
+            if (SheetParts.FirstOrDefault(x => x.Words.Sample) is { } stage) stage.Words.Redraw();
+            if (sample is { IsVisible: true, Host: not null }) sample.Redraw(); hovered?.Redraw();
+        }
         if (!LyricsMove) return;
         if (StageView.IsVisible && WindowState != WindowState.Minimized)
         {
@@ -330,19 +334,21 @@ public partial class Player
             Previous.Visibility = Next.Visibility = Visibility.Collapsed;
             Line.Text = prefs.Show ? "Playback paused" : "Lyrics hidden";
         }
-        if (visible) StageView.InvalidateVisual();
-        if (sample?.IsVisible == true) sample.InvalidateVisual();
+        // While frames are being drawn anyway, one more in between would only be one window more to hand over.
+        if (visible && !drawing) StageView.InvalidateVisual();
+        if (sample?.IsVisible == true && !drawing) sample.InvalidateVisual();
         if (!desktop) return;
         bool needsPosition = false;
         foreach (var m in mirrors.Values)
         {
             if (visible && !m.IsVisible && Step()) { m.Show(); needsPosition = true; }
-            if (!visible && m.IsVisible) m.Hide();
-            if (visible && m.IsVisible) ((LyricView)m.Content).InvalidateVisual();
+            if (!visible && m.IsVisible) { m.Hide(); needsPosition = true; }
+            if (visible && m.IsVisible && !drawing) ((LyricView)m.Content).InvalidateVisual();
         }
         if (needsPosition) SyncScreens();
-        foreach (var x in walls.Values.Concat(curtain.TakeLast(1))) ((Vista)x.Content).Lyrics.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
-        foreach (var view in Stages) view.InvalidateVisual();
+        wallWords = visible; foreach (var x in walls.Values.Concat(curtain.TakeLast(1)).Select(x => x.Content).OfType<Vista>()) x.Lyrics.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
+        foreach (var x in SheetParts) x.Words.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
+        if (!drawing) foreach (var view in Stages) view.InvalidateVisual();
         bool keep = (prefs.Awake || curtain.Count > 0) && visible && (playing || clock.IsRunning);
         if (keep != held) { SetThreadExecutionState(keep ? 0x80000002u : 0x80000000u); held = keep; }
     }
