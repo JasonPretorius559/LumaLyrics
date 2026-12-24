@@ -38,7 +38,8 @@ static class Ease
 /// <summary>A word as vector outlines on a 100-unit em, with its baseline at zero. Outlines scale without the glyph snapping of hinted text.</summary>
 sealed class Shape
 {
-    public const string Display = "Segoe UI Variable Display, Segoe UI";
+    /// <summary>Inter travels inside the app, with Windows fonts for scripts it does not cover.</summary>
+    public static readonly FontFamily Sans = new(new Uri("pack://application:,,,/"), "./fonts/#Inter, Segoe UI Variable Display, Segoe UI");
     static readonly Dictionary<(string, Typeface), Shape> cache = new();
     public required Geometry Outline;
     public required (Geometry Outline, double X, double Width)[] Letters;
@@ -53,7 +54,7 @@ sealed class Shape
         FormattedText Lay(string s) => new(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, face, 100, Brushes.White, 1);
         // Joined and complex scripts must be shaped as whole words. Only simple alphabets are split and tracked.
         bool simple = text.All(c => c < 0x250 || c is >= '\u0370' and < '\u0530' and not (>= '\u0483' and <= '\u0489') || c is '’' or '‘' or '“' or '”' or '–' or '—' or '…');
-        double track = simple && face.FontFamily.Source.StartsWith("Segoe UI") && !face.FontFamily.Source.Contains("Symbol") ? -2.6 : 0;
+        double track = simple && face.FontFamily.Source.Contains("#Inter") ? -2.8 : 0;
         var parts = new List<(Geometry, double, double)>();
         var group = new GeometryGroup { FillRule = FillRule.Nonzero };
         double x = 0;
@@ -90,9 +91,7 @@ sealed class Shape
             var points = new List<Point> { figure.StartPoint };
             void To(Point p)
             {
-                // Long straight edges need extra points to bend through a lens.
-                var from = points[^1]; int n = Math.Max(1, (int)((p - from).Length / 7));
-                for (int i = 1; i <= n; i++) points.Add(from + (p - from) * i / n);
+                points.Add(p);
             }
             foreach (var segment in figure.Segments)
             {
@@ -103,27 +102,6 @@ sealed class Shape
             all.Add(points.ToArray());
         }
         return loops = all.ToArray();
-    }
-    public Geometry Bend(Matrix place, Func<Point, Point> lens) => Bend(Loops(), place, lens);
-    public static Geometry Bend(Point[][] loops, Matrix place, Func<Point, Point> lens)
-    {
-        var result = new StreamGeometry { FillRule = FillRule.Nonzero };
-        using (var pen = result.Open())
-            foreach (var loop in loops)
-            {
-                pen.BeginFigure(lens(place.Transform(loop[0])), true, true);
-                pen.PolyLineTo(loop.Skip(1).Select(p => lens(place.Transform(p))).ToArray(), false, false);
-            }
-        result.Freeze(); return result;
-    }
-    public static Point[][] Box(double left, double top, double width, double height)
-    {
-        const int n = 14; var p = new List<Point>();
-        for (int i = 0; i < n; i++) p.Add(new(left + width * i / n, top));
-        for (int i = 0; i < n; i++) p.Add(new(left + width, top + height * i / n));
-        for (int i = 0; i < n; i++) p.Add(new(left + width * (n - i) / n, top + height));
-        for (int i = 0; i < n; i++) p.Add(new(left, top + height * (n - i) / n));
-        return [p.ToArray()];
     }
     /// <summary>Points spread evenly through the inside of the word, for the particle styles.</summary>
     public Point[] Dots()
@@ -236,42 +214,6 @@ sealed class DotField
         var area = Join(painted, last); if (area.IsEmpty) return;
         image!.WritePixels(area, pixels, width * 4, area.Y * width + area.X);
         dc.DrawImage(image, new Rect(0, 0, width / scale, height / scale));
-    }
-}
-
-/// <summary>Headline text set in the same outlines as the lyrics. Letters spring in when the text changes.</summary>
-sealed class Headline : FrameworkElement
-{
-    static readonly Typeface face = new(new FontFamily(Shape.Display), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
-    static readonly DependencyProperty AgeProperty = DependencyProperty.Register("Age", typeof(double), typeof(Headline), new FrameworkPropertyMetadata(9d, FrameworkPropertyMetadataOptions.AffectsRender));
-    string text = "";
-    public double Size = 54;
-    public string Text
-    {
-        get => text;
-        set
-        {
-            if (text == value) return;
-            text = value; InvalidateMeasure(); InvalidateVisual();
-            System.Windows.Automation.AutomationProperties.SetName(this, value);
-            if (Glide.On && SystemParameters.ClientAreaAnimation) BeginAnimation(AgeProperty, new DoubleAnimation(0, 1.2, TimeSpan.FromSeconds(1.2)));
-        }
-    }
-    /// <summary>Jump to the settled state, for screenshots.</summary>
-    public void Finish() => BeginAnimation(AgeProperty, null);
-    protected override Size MeasureOverride(Size available) => new(Shape.Of(text, face).Width * Size / 100 + 4, Size * 1.16);
-    protected override void OnRender(DrawingContext dc)
-    {
-        double age = (double)GetValue(AgeProperty), k = Size / 100; int i = 0;
-        foreach (var (outline, x, width) in Shape.Of(text, face).Letters)
-        {
-            double a = age - i++ * .022, s = .6 + .4 * Ease.Spring(a);
-            if (a <= 0) continue;
-            var m = new Matrix(); m.ScaleAt(s, s, width / 2, 0); m.Translate(x, 0); m.Scale(k, k);
-            m.Translate(0, Size * .9 + (1 - Ease.Spring(a)) * Size * .4);
-            var brush = new SolidColorBrush(Colors.White) { Opacity = Ease.Clamp(a / .14) };
-            dc.PushTransform(new MatrixTransform(m)); dc.DrawGeometry(brush, null, outline); dc.Pop();
-        }
     }
 }
 

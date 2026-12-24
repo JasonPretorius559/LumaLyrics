@@ -1,5 +1,5 @@
 <Window xmlns:local="clr-namespace:Luma" x:Class="Luma.Player" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Luma Lyrics" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent" Topmost="True" Width="690" SizeToContent="Height" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="#FFFFFF" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
+ Title="Luma Lyrics" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent" Topmost="True" Width="690" SizeToContent="Height" WindowStartupLocation="CenterScreen" Foreground="#FFFFFF" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
 <Window.Resources>
 <CubicEase x:Key="Soft" EasingMode="EaseOut"/>
 <BackEase x:Key="Pop" EasingMode="EaseOut" Amplitude=".5"/>
@@ -24,82 +24,79 @@
 <Style x:Key="Slide" TargetType="Slider">
  <Setter Property="Height" Value="24"/><Setter Property="Cursor" Value="Hand"/><Setter Property="IsMoveToPointEnabled" Value="True"/>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider"><Grid Background="Transparent">
- <Border Height="5" CornerRadius="2.5" Background="#2EFFFFFF"/>
- <Track x:Name="PART_Track"><Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Bare}" Command="Slider.DecreaseLarge" Background="White" Height="5" Margin="0,0,-8,0"/></Track.DecreaseRepeatButton>
+ <Border Height="5" CornerRadius="2.5" Background="{TemplateBinding Background}"/>
+ <Track x:Name="PART_Track"><Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Bare}" Command="Slider.DecreaseLarge" Background="{TemplateBinding Foreground}" Height="5" Margin="0,0,-8,0"/></Track.DecreaseRepeatButton>
  <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Bare}" Command="Slider.IncreaseLarge" Background="Transparent" Height="24"/></Track.IncreaseRepeatButton>
- <Track.Thumb><Thumb Width="17" Height="17"><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse x:Name="knob" Fill="White" RenderTransformOrigin=".5,.5"><Ellipse.RenderTransform><ScaleTransform x:Name="grow"/></Ellipse.RenderTransform></Ellipse>
+ <Track.Thumb><Thumb Width="19" Height="19"><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse x:Name="knob" Fill="White" Stroke="#38000000" StrokeThickness="1" RenderTransformOrigin=".5,.5"><Ellipse.RenderTransform><ScaleTransform x:Name="grow"/></Ellipse.RenderTransform></Ellipse>
  <ControlTemplate.Triggers><Trigger Property="IsDragging" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="grow" Storyboard.TargetProperty="ScaleX" To="1.25" Duration="0:0:0.2" EasingFunction="{StaticResource Pop}"/><DoubleAnimation Storyboard.TargetName="grow" Storyboard.TargetProperty="ScaleY" To="1.25" Duration="0:0:0.2" EasingFunction="{StaticResource Pop}"/></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="grow" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.2"/><DoubleAnimation Storyboard.TargetName="grow" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.2"/></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track>
  </Grid></ControlTemplate></Setter.Value></Setter>
 </Style>
 <Style x:Key="Bar" TargetType="ScrollBar"><Setter Property="Width" Value="6"/><Setter Property="MinWidth" Value="6"/>
- <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Track x:Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="#45FFFFFF" CornerRadius="3" Width="4"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></ControlTemplate></Setter.Value></Setter>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Track x:Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="#90909090" CornerRadius="3" Width="4"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></ControlTemplate></Setter.Value></Setter>
 </Style>
-<Style x:Key="Item" TargetType="ComboBoxItem"><Setter Property="Foreground" Value="White"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="bg" CornerRadius="9" Padding="10,7" Background="Transparent"><ContentPresenter/></Border>
- <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="bg" Property="Background" Value="#26FFFFFF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+<Style x:Key="Item" TargetType="ComboBoxItem"><Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ComboBox}}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="bg" CornerRadius="9" Padding="10,7" Background="Transparent"><ContentPresenter/></Border>
+ <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="bg" Property="Background" Value="#33808080"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
 <Style x:Key="Pick" TargetType="ComboBox"><Setter Property="Foreground" Value="White"/><Setter Property="Cursor" Value="Hand"/><Setter Property="ItemContainerStyle" Value="{StaticResource Item}"/>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox"><Grid>
- <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"><ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="#1CFFFFFF" CornerRadius="14"><TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="#B8FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0"/></Border></ControlTemplate></ToggleButton.Template></ToggleButton>
- <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" Margin="14,10,34,10" VerticalAlignment="Center"/>
- <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Placement="Bottom" VerticalOffset="5" PopupAnimation="Fade"><Border Background="#F51A181E" BorderBrush="#2EFFFFFF" BorderThickness="1" CornerRadius="14" Padding="5" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}"><ScrollViewer><ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource Bar}"/></ScrollViewer.Resources><VirtualizingStackPanel IsItemsHost="True"/></ScrollViewer></Border></Popup>
+ <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"><ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}" CornerRadius="10"><TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ComboBox}}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0"/></Border></ControlTemplate></ToggleButton.Template></ToggleButton>
+ <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" Margin="13,7,34,7" VerticalAlignment="Center"/>
+ <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Placement="Bottom" VerticalOffset="5" PopupAnimation="Fade"><Border Background="{TemplateBinding BorderBrush}" BorderBrush="#40808080" BorderThickness="1" CornerRadius="14" Padding="5" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}"><ScrollViewer><ScrollViewer.Resources><Style TargetType="ScrollBar" BasedOn="{StaticResource Bar}"/></ScrollViewer.Resources><VirtualizingStackPanel IsItemsHost="True"/></ScrollViewer></Border></Popup>
  </Grid></ControlTemplate></Setter.Value></Setter></Style>
+<Style x:Key="Ring"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Stroke="#0A84FF" StrokeThickness="2" RadiusX="11" RadiusY="11" Margin="-1"/></ControlTemplate></Setter.Value></Setter></Style>
+<Style x:Key="Flat" TargetType="Button"><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="Medium"/><Setter Property="Padding" Value="12,0"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid x:Name="body" RenderTransformOrigin=".5,.5"><Grid.RenderTransform><ScaleTransform x:Name="press"/></Grid.RenderTransform>
+ <Border Background="{TemplateBinding Background}" CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/><Border x:Name="glow" Background="{TemplateBinding BorderBrush}" Opacity="0" CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
+ <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Grid>
+ <ControlTemplate.Triggers>
+ <Trigger Property="IsMouseOver" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="glow" Storyboard.TargetProperty="Opacity" To=".07" Duration="0:0:0.12"/></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="glow" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.25"/></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger>
+ <Trigger Property="IsPressed" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleX" To=".97" Duration="0:0:0.08"/><DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleY" To=".97" Duration="0:0:0.08"/></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.28" EasingFunction="{StaticResource Soft}"/><DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.28" EasingFunction="{StaticResource Soft}"/></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger>
+ </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+<Style x:Key="Switch" TargetType="CheckBox"><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><Grid Width="46" Height="28" Background="Transparent"><Border CornerRadius="14" Background="#8E8E93"/><Border x:Name="lit" CornerRadius="14" Background="#1E8E4E" Opacity="0"/>
+ <Ellipse x:Name="knob" Width="24" Height="24" Margin="2" Fill="White" HorizontalAlignment="Left"/></Grid></ControlTemplate></Setter.Value></Setter></Style>
 <Style x:Key="Icon" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="15"/><Setter Property="Width" Value="34"/><Setter Property="Height" Value="34"/><Setter Property="Padding" Value="0"/><Setter Property="FontWeight" Value="Normal"/></Style>
-<Style x:Key="Label" TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="#A1A1AA"/><Setter Property="FontSize" Value="13"/></Style>
+<Style x:Key="Label" TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Foreground" Value="#C4D0D5"/><Setter Property="FontSize" Value="13"/></Style>
 </Window.Resources>
 <Grid Margin="9" MouseLeftButtonDown="Drag">
 <Border x:Name="Shadow" CornerRadius="28" Background="#BB000000" Margin="2,4,2,0"><Border.Effect><BlurEffect Radius="10"/></Border.Effect></Border>
 <Border x:Name="Panel" CornerRadius="27" BorderBrush="#26FFFFFF" BorderThickness="1">
-<Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0.4"><GradientStop Color="#0B0A0D"/><GradientStop Color="#110E14" Offset=".6"/><GradientStop Color="#1D131C" Offset="1"/></LinearGradientBrush></Border.Background>
+<Border.Background><SolidColorBrush Color="#12262E"/></Border.Background>
 <Grid ClipToBounds="True" Margin="1">
-<Viewbox x:Name="Scenery" Width="385" Height="280" VerticalAlignment="Top" HorizontalAlignment="Right" IsHitTestVisible="False">
-<Viewbox.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="White" Offset=".62"/><GradientStop Color="#00FFFFFF" Offset=".9"/></LinearGradientBrush></Viewbox.OpacityMask><Canvas Width="385" Height="280" ClipToBounds="True">
-<Canvas.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="Transparent"/><GradientStop Color="#55FFFFFF" Offset=".44"/><GradientStop Color="White" Offset=".86"/></LinearGradientBrush></Canvas.OpacityMask>
-<Canvas.Clip><RectangleGeometry Rect="0,0,385,280" RadiusX="22" RadiusY="22"/></Canvas.Clip>
-<Rectangle Width="385" Height="280"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-<GradientStop Color="#392540"/><GradientStop Color="#874564" Offset=".32"/><GradientStop Color="#F48D77" Offset=".61"/><GradientStop Color="#412744" Offset=".84"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
-<Ellipse Canvas.Left="137" Canvas.Top="18" Width="254" Height="254"><Ellipse.Fill><RadialGradientBrush><GradientStop Color="#FFF19F"/><GradientStop Color="#00FF9966" Offset="1"/></RadialGradientBrush></Ellipse.Fill></Ellipse>
-<Ellipse Canvas.Left="217" Canvas.Top="98" Width="94" Height="94"><Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#FFF4BF"/><GradientStop Color="#FFAC72" Offset="1"/></LinearGradientBrush></Ellipse.Fill></Ellipse>
-<Path Fill="#FFDCC4" Data="M188,71 l1,4 4,1 -4,1 -1,4 -1,-4 -4,-1 4,-1Z M318,87 l1,3 3,1 -3,1 -1,3 -1,-3 -3,-1 3,-1Z M128,112h2v2h-2Z M285,68h2v2h-2Z M355,108h2v2h-2Z M159,48h2v2h-2Z M234,37h2v2h-2Z M66,83h2v2h-2Z"/>
-<Path Fill="#AB5871" Data="M0 160 L99 121 160 149 186 143 215 151 228 150 267 164 301 155 327 143 385 149 V220 H0Z"/>
-<Path Fill="#753E61" Data="M0 130 L80 116 112 137 127 134 175 154 200 159 241 173 280 171 314 157 356 141 385 138 V230 H0Z"/>
-<Path Fill="#4B2D50" Data="M0 132 Q125 146 173 171 T260 182 L291 171 327 162 350 147 363 146 385 130 V245 H0Z"/>
-<Path Fill="#301F39" Data="M0 160 Q122 155 179 186 T296 190 L319 180 341 177 385 154 V252 H0Z"/>
-<Path Fill="#21192C" Data="M0 193 Q90 178 179 210 Q260 225 385 180 V280 H0Z"/>
-<Rectangle Width="385" Height="280"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#8232203C"/><GradientStop Color="#0032203C" Offset=".32"/><GradientStop Color="#00412744" Offset=".6"/><GradientStop Color="#412744" Offset=".92"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
-</Canvas></Viewbox>
+<Border x:Name="Tint" CornerRadius="26" IsHitTestVisible="False"/>
 <StackPanel Margin="24,19,24,16">
 <DockPanel>
 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-<Button Style="{StaticResource Icon}" Content="&#xE790;" Click="Options" ToolTip="Customize lyrics"/><Button Style="{StaticResource Icon}" Click="Fold" x:Name="Compact" Content="&#xE73F;" ToolTip="Compact view"/>
+<Button Style="{StaticResource Icon}" Content="&#xE713;" Click="Options" ToolTip="Open Luma"/><Button Style="{StaticResource Icon}" Click="Fold" x:Name="Compact" Content="&#xE73F;" ToolTip="Compact view"/>
 <Button Style="{StaticResource Icon}" Click="Minimize" Content="&#xE921;" ToolTip="Minimize"/>
 <Button Style="{StaticResource Icon}" Click="Quit" Content="&#xE8BB;" ToolTip="Close"/>
 </StackPanel>
 <Grid DockPanel.Dock="Left" Width="46" Height="46" Margin="0,0,13,0">
-<Border CornerRadius="12"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint=".8,1"><GradientStop Color="#FFCE91"/><GradientStop Color="#F47B86" Offset=".6"/><GradientStop Color="#9C558F" Offset="1"/></LinearGradientBrush></Border.Background>
-<Path HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="#30192A" StrokeThickness="3.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M0 9V15 M5.5 4V20 M11 0V24 M16.5 6V18 M22 9V15"/></Border>
+<Border CornerRadius="12"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint=".8,1"><GradientStop Color="#F2A65A"/><GradientStop Color="#1F5F6B" Offset="1"/></LinearGradientBrush></Border.Background>
+<Path HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="White" StrokeThickness="3.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M0 9V15 M5.5 4V20 M11 0V24 M16.5 6V18 M22 9V15"/></Border>
 <Border x:Name="Cover" CornerRadius="12"/>
 </Grid>
 <StackPanel VerticalAlignment="Center">
-<TextBlock x:Name="Song" FontFamily="Segoe UI Variable Display, Segoe UI" FontWeight="Bold" FontSize="18" TextTrimming="CharacterEllipsis"/>
+<TextBlock x:Name="Song" FontWeight="Bold" FontSize="18" TextTrimming="CharacterEllipsis"/>
 <TextBlock x:Name="Artist" Style="{StaticResource Label}" TextTrimming="CharacterEllipsis"/>
 </StackPanel>
 </DockPanel>
 <Grid x:Name="Stage" MinHeight="166" Margin="0,5,0,5">
 <StackPanel VerticalAlignment="Center">
-<TextBlock x:Name="Previous" TextTrimming="CharacterEllipsis" FontSize="17" Foreground="#8B8B93" Margin="1,0,0,8"/>
-<TextBlock x:Name="Line" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="34" FontWeight="Bold" TextWrapping="Wrap" Foreground="#FFFFFF"/>
-<TextBlock x:Name="Next" TextWrapping="Wrap" FontSize="18" Foreground="#A1A1AA" Margin="1,8,0,0"/>
+<TextBlock x:Name="Previous" TextTrimming="CharacterEllipsis" FontSize="17" Foreground="#C4D0D5" Margin="1,0,0,8"/>
+<TextBlock x:Name="Line" FontSize="34" FontWeight="Bold" TextWrapping="Wrap" Foreground="#FFFFFF"/>
+<TextBlock x:Name="Next" TextWrapping="Wrap" FontSize="18" Foreground="#C4D0D5" Margin="1,8,0,0"/>
 </StackPanel>
 <local:LyricView x:Name="StageView" Visibility="Collapsed" ClipToBounds="True"/></Grid>
 <StackPanel x:Name="Tools">
 <DockPanel Margin="0,0,0,13">
 <TextBlock x:Name="Elapsed" DockPanel.Dock="Left" Style="{StaticResource Label}" FontSize="12" Margin="0,0,11,0"/>
 <TextBlock x:Name="Total" DockPanel.Dock="Right" Style="{StaticResource Label}" FontSize="12" Margin="11,0,0,0"/>
-<Grid x:Name="Rail" Height="4" VerticalAlignment="Center"><Border Background="#35FFFFFF" CornerRadius="2"/><Border x:Name="Progress" HorizontalAlignment="Left" Width="0" CornerRadius="2"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#FFAC82"/><GradientStop Color="#FFE3CF" Offset="1"/></LinearGradientBrush></Border.Background></Border></Grid>
+<Grid x:Name="Rail" Height="4" VerticalAlignment="Center"><Border Background="#35FFFFFF" CornerRadius="2"/><Border x:Name="Progress" HorizontalAlignment="Left" Width="0" CornerRadius="2"><Border.Background><SolidColorBrush Color="White"/></Border.Background></Border></Grid>
 </DockPanel>
 <DockPanel>
 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-<Button x:Name="Demo" Click="PreviewSong" Content="Preview" Foreground="#D4D4D8"/>
-<Button Content="Customize" Click="Options" Background="#1FFFFFFF" Padding="16,9" Margin="9,0,0,0"/>
+<Button x:Name="Demo" Click="PreviewSong" Content="Try a demo" Foreground="#D4D4D8"/>
+<Button Content="Open Luma" Click="Options" Background="#1FFFFFFF" Padding="16,9" Margin="9,0,0,0"/>
 </StackPanel>
 <StackPanel Orientation="Horizontal">
 <Button x:Name="Net" Click="Primary" Background="White" Foreground="#0B0A0D" Padding="17,9" Content="Find lyrics"/>

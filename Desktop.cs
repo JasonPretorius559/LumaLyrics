@@ -18,16 +18,17 @@ public partial class Player
 {
     sealed class Preferences
     {
-        public string Style { get; set; } = "Fisheye";
-        public string Font { get; set; } = "Segoe UI";
-        public string Text { get; set; } = "#FFF4DE";
-        public string Accent { get; set; } = "#FFAC82";
-        public string Secondary { get; set; } = "#C3B5D0";
-        public bool Auto { get; set; }
+        /// <summary>Which generation of looks the names belong to. Files from before version 2 have none.</summary>
+        public int Design { get; set; }
+        public string Style { get; set; } = "Lines";
+        public string Font { get; set; } = "Inter";
+        public string Text { get; set; } = "#FFFFFF";
+        public string Accent { get; set; } = "#FFFFFF";
+        public string Secondary { get; set; } = "#D3DDE1";
+        public bool Auto { get; set; } = true;
         public bool Bold { get; set; } = true;
         public bool Italic { get; set; }
         public bool Shadow { get; set; }
-        public bool Scene { get; set; } = true;
         public bool Words { get; set; } = true;
         public bool Context { get; set; } = true;
         public bool Motion { get; set; } = true;
@@ -41,14 +42,14 @@ public partial class Player
         public int Smoothness { get; set; }
         public bool HidePaused { get; set; }
         public bool Wallpaper { get; set; }
-        public int Backdrop { get; set; }
+        public int Backdrop { get; set; } = 1;
         public string Picture { get; set; } = "";
         public bool TrayTold { get; set; }
         public string Fill { get; set; } = "#17151F";
         public bool IdleStart { get; set; }
         public double IdleMinutes { get; set; } = 5;
         public bool LockAfter { get; set; } = true;
-        public int Align { get; set; } = 1;
+        public int Align { get; set; }
         public double Size { get; set; } = 34;
         public double Opacity { get; set; } = 100;
         public double X { get; set; } = 50;
@@ -56,7 +57,7 @@ public partial class Player
         public double Width { get; set; } = 60;
         public double Offset { get; set; }
         public HashSet<string> Disabled { get; set; } = [];
-        public HashSet<string> Pinned { get; set; } = ["Classic", "Karaoke", "Constellation"];
+        public HashSet<string> Pinned { get; set; } = ["Lines", "Sweep", "Tide"];
     }
     string SettingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LumaLyrics", "settings.json");
     Preferences prefs = new();
@@ -94,7 +95,7 @@ public partial class Player
         if (!desktop) return;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+            prefs.Design = 2; Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
             File.WriteAllText(SettingsPath + ".tmp", JsonSerializer.Serialize(prefs, new JsonSerializerOptions { WriteIndented = true }));
             File.Move(SettingsPath + ".tmp", SettingsPath, true);
         }
@@ -105,8 +106,8 @@ public partial class Player
     {
         Topmost = prefs.Above;
         var fill = Panel.Background.Clone(); fill.Opacity = prefs.Opacity / 100; Panel.Background = fill;
-        Shadow.Opacity = fill.Opacity;
-        if (rebuild && desktop) { BuildMenu(); SyncScreens(); SyncWalls(); }
+        Shadow.Opacity = fill.Opacity; Tint.Opacity = fill.Opacity * .6;
+        if (rebuild && desktop) { SyncScreens(); SyncWalls(); }
         RefreshBackdrops();
         if (desktop) { saveTimer.Stop(); saveTimer.Start(); }
         Draw();
@@ -120,7 +121,7 @@ public partial class Player
     {
         try
         {
-            var cfg = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(SettingsPath));
+            var cfg = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(SettingsPath)); if (cfg != null) Migrate(cfg);
             if (cfg is { Size: >= 16 and <= 76, Width: >= 20 and <= 100, X: >= 0 and <= 100, Y: >= 0 and <= 100, Opacity: >= 0 and <= 100, Align: >= 0 and <= 2, Backdrop: >= 0 and <= 3, Smoothness: >= 0 and <= 2, IdleMinutes: >= 1 and <= 60, Picture: not null } && Styles.Contains(cfg.Style) && cfg.Pinned != null && cfg.Disabled != null && !string.IsNullOrWhiteSpace(cfg.Font))
             {
                 Brush(cfg.Text); Brush(cfg.Accent); Brush(cfg.Secondary); Brush(cfg.Fill);
@@ -142,7 +143,7 @@ public partial class Player
         saveTimer.Tick += (_, _) => SaveSettings();
         timer.Tick += (_, _) => { Tune(); WatchWalls(); WatchCurtain(); Pace(); };
         tray = new Forms.NotifyIcon { Icon = AppIcon(), Text = "Luma Lyrics", Visible = true };
-        tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) OpenLuma(); };
+        tray.MouseClick += (_, e) => { if (e.Button is Forms.MouseButtons.Left or Forms.MouseButtons.Right) TogglePanel(); };
         tray.BalloonTipClicked += (_, _) => OpenLuma();
         Closing += (_, e) => { if (leaving) return; e.Cancel = true; fromGallery = false; Tuck(); };
         Application.Current.SessionEnding += (_, _) => leaving = true;
@@ -151,15 +152,17 @@ public partial class Player
         Closed += (_, _) =>
         {
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged; Microsoft.Win32.SystemEvents.SessionSwitch -= SessionChanged; System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= NetworkChanged;
-            timer.Stop(); if (drawing) CompositionTarget.Rendering -= Frame; pending?.Cancel(); SaveSettings(); exiting = true; studio?.Close();
-            tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
+            timer.Stop(); if (drawing) CompositionTarget.Rendering -= Frame; pending?.Cancel(); SaveSettings(); exiting = true; panel?.Close(); studio?.Close();
+            tray.Visible = false; tray.Dispose();
             foreach (var m in mirrors.Values.Concat(walls.Values).Concat(curtain)) m.Close();
             if (walls.Count > 0) RepaintDesktop();
             if (held) SetThreadExecutionState(0x80000000);
         };
     }
-    bool SampleMoves => sample?.IsVisible == true && studio?.WindowState != WindowState.Minimized;
-    bool LyricsMove => cues.Length > 0 && prefs.Show && (playing || clock.IsRunning || prefs.Style is "Record" or "Magnetic Rose") && (StageView.IsVisible && WindowState != WindowState.Minimized || Stages.Any());
+    bool Moving => playing || clock.IsRunning;
+    bool ShellShown => studio is { IsVisible: true } && studio.WindowState != WindowState.Minimized;
+    bool SampleMoves => ShellShown && (hovered != null || Moving && sample?.IsVisible == true);
+    bool LyricsMove => cues.Length > 0 && prefs.Show && Moving && (StageView.IsVisible && WindowState != WindowState.Minimized || Stages.Any());
     /// <summary>Follow the display's refresh while something moves, and release it when nothing does.</summary>
     void Pace()
     {
@@ -172,7 +175,7 @@ public partial class Player
     {
         // WPF can raise this more than once for the same frame.
         var at = ((RenderingEventArgs)e).RenderingTime; if (at == lastFrame || !Due(at)) return;
-        if (SampleMoves) { sample!.InvalidateVisual(); hovered?.InvalidateVisual(); }
+        if (SampleMoves) { if (sample?.IsVisible == true) sample.InvalidateVisual(); hovered?.InvalidateVisual(); }
         if (!LyricsMove) return;
         if (StageView.IsVisible && WindowState != WindowState.Minimized)
         {
@@ -188,7 +191,7 @@ public partial class Player
         {
             StartDesktop(); Show(); timer.Stop();
             PreviewSong(this, new RoutedEventArgs());
-            prefs.Overlay = true; prefs.Remember = true; prefs.Offset = 1.3; prefs.Style = "Record"; prefs.Y = 52;
+            prefs.Overlay = true; prefs.Remember = true; prefs.Offset = 1.3; prefs.Style = "Embers"; prefs.Y = 52;
             Apply(true); UpdateLayout();
             if (mirrors.Count != Forms.Screen.AllScreens.Length || mirrors.Values.Any(m => !m.IsVisible)) return 10;
             foreach (var m in mirrors.Values)
@@ -204,10 +207,10 @@ public partial class Player
             prefs.Disabled.Add(Forms.Screen.AllScreens[0].DeviceName); Apply(true);
             if (mirrors.Count != Forms.Screen.AllScreens.Length - 1) return 14;
             SaveSettings(); prefs = new(); ReadSettings();
-            if (prefs.Offset != 1.3 || prefs.Show || prefs.Style != "Record" || prefs.Disabled.Count != 1) return 15;
+            if (prefs.Offset != 1.3 || prefs.Show || prefs.Style != "Embers" || prefs.Disabled.Count != 1) return 15;
             Reset(); if (shift != 1.3) return 16;
             Options(this, new RoutedEventArgs()); studio!.UpdateLayout();
-            Pick(5); Tab(2); studio.UpdateLayout(); if (pop.Visibility != Visibility.Visible) return 17;
+            for (int i = 0; i < tabs.Length; i++) { Go(i); studio.UpdateLayout(); if (tab != i || (scroll!.IsVisible ? page!.Children.Count < 2 : !nowPage.IsVisible)) return 17; }
             prefs.Overlay = prefs.Wallpaper = true; prefs.Disabled.Clear(); prefs.Backdrop = 3; prefs.Fill = "#204060"; prefs.Online = false; Apply(true);
             if (((SolidColorBrush)Backdrop().Brush).Color != Color.FromRgb(0x20, 0x40, 0x60)) return 19;
             ResetDesktop(); if (walls.Count + mirrors.Count + curtain.Count != 0) return 20;
@@ -218,6 +221,9 @@ public partial class Player
             OpenLuma(); if (!IsVisible) return 24;
             Options(this, new RoutedEventArgs()); studio!.Close(); if (IsVisible || studio != null || exiting) return 25;
             OpenLuma(); if (studio == null) return 26;
+            TogglePanel(); if (panel is not { IsVisible: true }) return 27; panel.UpdateLayout(); panel?.Close(); if (panel != null) return 27;
+            File.WriteAllText(SettingsPath, "{\"Style\":\"Messages\",\"Size\":76,\"Align\":0,\"Auto\":true,\"Wallpaper\":true,\"Font\":\"Segoe UI\",\"Pinned\":[\"Classic\",\"Constellation\"]}"); prefs = new(); ReadSettings();
+            if (prefs.Style != "Thread" || prefs.Size != 76 || !prefs.Wallpaper || prefs.Font != "Inter" || !prefs.Pinned.SetEquals(["Lines", "Tide"])) return 28;
             return 0;
         }
         finally { Leave(); File.Delete(SettingsPath); }
@@ -236,31 +242,11 @@ public partial class Player
         Hide(); Pace();
         if (prefs.TrayTold) return;
         prefs.TrayTold = true; saveTimer.Stop(); saveTimer.Start();
-        tray?.ShowBalloonTip(6000, "Luma is still running", "Click its icon by the clock to open it. Right-click the icon and choose Exit Luma to close it.", Forms.ToolTipIcon.None);
+        tray?.ShowBalloonTip(6000, "Luma is still running", "Click its icon by the clock to open it or to exit.", Forms.ToolTipIcon.None);
     }
     void Leave() { leaving = true; Close(); }
     /// <summary>Brings back whichever window was closed last.</summary>
     void OpenLuma() { if (studio == null && !IsVisible && fromGallery) Options(this, new RoutedEventArgs()); else RestorePlayer(); }
-    void BuildMenu()
-    {
-        if (tray == null) return;
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open Luma", null, (_, _) => OpenLuma());
-        menu.Items.Add("Customize…", null, (_, _) => Options(this, new RoutedEventArgs()));
-        menu.Items.Add(prefs.Show ? "Hide lyrics" : "Show lyrics", null, (_, _) => { prefs.Show = !prefs.Show; RefreshStudio(); Apply(true); });
-        menu.Items.Add(prefs.Overlay ? "Disable overlay" : "Enable overlay", null, (_, _) => { prefs.Overlay = !prefs.Overlay; RefreshStudio(); Apply(true); });
-        menu.Items.Add(prefs.Wallpaper ? "Stop lyric wallpaper" : "Lyric wallpaper", null, (_, _) => { prefs.Wallpaper = !prefs.Wallpaper; RefreshStudio(); Apply(true); });
-        menu.Items.Add("Lyric lock screen", null, (_, _) => ShowCurtain());
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        foreach (var style in Styles.Where(prefs.Pinned.Contains))
-            menu.Items.Add((prefs.Style == style ? "✓   " : "     ") + style, null, (_, _) => { prefs.Style = style; RefreshStudio(); Apply(true); });
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        if (staged != null) menu.Items.Add($"Restart to update to {staged.Version}", null, (_, _) => RestartToUpdate());
-        menu.Items.Add("Reset desktop", null, (_, _) => ResetDesktop()).ToolTipText = "Turn off the wallpaper and overlay, and show your own desktop again";
-        menu.Items.Add("Exit Luma", null, (_, _) => Leave()).ToolTipText = "Close Luma and show your own desktop again";
-        var old = tray.ContextMenuStrip; tray.ContextMenuStrip = menu;
-        if (old != null) Dispatcher.BeginInvoke(new Action(old.Dispose));
-    }
     // Nothing can be seen while Windows is locked, so nothing is drawn.
     void SessionChanged(object sender, Microsoft.Win32.SessionSwitchEventArgs e) => Dispatcher.BeginInvoke(new Action(() =>
     {
@@ -316,6 +302,7 @@ public partial class Player
             Line.Text = prefs.Show ? "Playback paused" : "Lyrics hidden";
         }
         if (visible) StageView.InvalidateVisual();
+        if (sample?.IsVisible == true) sample.InvalidateVisual();
         if (!desktop) return;
         bool needsPosition = false;
         foreach (var m in mirrors.Values)

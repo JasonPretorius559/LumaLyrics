@@ -62,7 +62,7 @@ public partial class Player
                     var image = new BitmapImage(); image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad; image.DecodePixelWidth = 2560; image.UriSource = new Uri(prefs.Picture); image.EndInit(); image.Freeze();
                     var brush = new ImageBrush(image) { Stretch = Stretch.UniformToFill }; brush.Freeze(); picture.Brush = brush;
                 }
-                catch (Exception) { /* A moved or unreadable picture falls back to the style's colours. */ }
+                catch (Exception) { /* A moved or unreadable picture falls back to the look's colours. */ }
             }
             if (picture.Brush != null) return (picture.Brush, .38);
         }
@@ -71,6 +71,9 @@ public partial class Player
     }
     void RefreshBackdrops()
     {
+        Tint.Background = coverScene;
+        // Now Playing always takes the album's colours, or the look's own when there is no cover.
+        if (tab == 0) scene2?.Show(coverScene ?? Sky(activeIndex), coverScene != null ? .34 : 0);
         if (walls.Count + curtain.Count == 0) return;
         var (brush, dim) = Backdrop(); foreach (var s in Sceneries) s.Show(brush, dim);
     }
@@ -212,7 +215,7 @@ public partial class Player
             var scene = new Vista(); scene.Lyrics.Host = this;
             scene.SizeChanged += (_, _) => { scene.Lyrics.Height = scene.ActualHeight * .44; scene.Lyrics.Margin = new Thickness(0, scene.ActualHeight * .1, 0, 0); };
             if (screen.Primary) Furnish(scene); else scene.Lyrics.Visibility = Visibility.Collapsed;
-            var w = new Window { Content = scene, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true, ShowActivated = screen.Primary, Background = Brushes.Black, Cursor = Cursors.None, Width = 10, Height = 10, Title = "Luma lock screen", FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"), Foreground = Brushes.White };
+            var w = new Window { Content = scene, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true, ShowActivated = screen.Primary, Background = Brushes.Black, Cursor = Cursors.None, Width = 10, Height = 10, Title = "Luma lock screen", FontFamily = Shape.Sans, Foreground = Brushes.White };
             curtain.Add(w);
             SetWindowPos(new WindowInteropHelper(w).EnsureHandle(), new IntPtr(-1), screen.Bounds.X, screen.Bounds.Y, screen.Bounds.Width, screen.Bounds.Height, 0x10);
             w.Show();
@@ -223,10 +226,9 @@ public partial class Player
     }
     void Furnish(Vista scene)
     {
-        var display = new FontFamily(Shape.Display);
         var top = new StackPanel { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 72, 0, 0) };
         clockDate = Label("", 22, "#DDFFFFFF", true); clockDate.HorizontalAlignment = HorizontalAlignment.Center;
-        clockFace = Label("", 124, "#FFFFFF", true); clockFace.FontFamily = display; clockFace.FontWeight = FontWeights.Bold; clockFace.HorizontalAlignment = HorizontalAlignment.Center; clockFace.Margin = new Thickness(0, -14, 0, 0);
+        clockFace = Label("", 124, "#FFFFFF", true); clockFace.FontWeight = FontWeights.Bold; clockFace.HorizontalAlignment = HorizontalAlignment.Center; clockFace.Margin = new Thickness(0, -14, 0, 0);
         top.Children.Add(clockDate); top.Children.Add(clockFace); scene.Children.Add(top);
         var now = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 56) };
         nowCover = new Border { Width = 54, Height = 54, CornerRadius = new CornerRadius(13), Margin = new Thickness(0, 0, 15, 0) };

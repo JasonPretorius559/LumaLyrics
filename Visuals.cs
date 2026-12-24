@@ -12,41 +12,8 @@ namespace Luma;
 
 public partial class Player
 {
-    static readonly string[] Styles = { "Classic", "Karaoke", "Silk", "Messages", "Butter", "Fisheye", "Fisheye Visual", "Codestyle", "Codestyle Visual", "Flashbang", "Flashbang Visual", "Fishbang", "Slot Machine", "Song Wall", "Wall", "Branches", "Constellation", "Web", "Record", "Magnetic Rose" };
     static readonly Cue[] Samples = Parse("[00:00]A little light across the room\n[00:04]Watch the words move with the beat\n[00:08]Keep the music close\n[00:12]Let the morning find us here");
     static readonly Stopwatch motion = Stopwatch.StartNew();
-    static readonly Dictionary<string, string> Symbols = new()
-    {
-        ["light"] = "☀",
-        ["night"] = "☾",
-        ["heart"] = "♥",
-        ["love"] = "♥",
-        ["rain"] = "☂",
-        ["sun"] = "☀",
-        ["moon"] = "☾",
-        ["music"] = "♫",
-        ["beat"] = "♪",
-        ["star"] = "★",
-        ["stars"] = "✦",
-        ["morning"] = "☀",
-        ["home"] = "⌂",
-        ["world"] = "◎",
-        ["time"] = "◷",
-        ["fly"] = "✈",
-        ["snow"] = "❄",
-        ["flower"] = "✿",
-        ["fire"] = "♨",
-        ["you"] = "♡",
-        ["eyes"] = "◉",
-        ["watch"] = "◷",
-        ["close"] = "♡",
-        ["lightning"] = "ϟ",
-        ["sky"] = "☁",
-        ["water"] = "≈",
-        ["room"] = "⌂",
-        ["move"] = "➜"
-    };
-    static string Symbol(string word) => Symbols.GetValueOrDefault(NormalizeName(word), "");
     /// <summary>The longest a word is expected to be sung for, in seconds.</summary>
     static double Pace(string word) => word.Trim().Sum(x => x is >= '\u2E80' and <= '\u9FFF' ? .25 : .06) + .2;
     static Word[] Timings(Cue c, double end)
@@ -89,20 +56,28 @@ public partial class Player
         return live = Math.Abs(miss) > .35 || dt > .3 ? target : live + miss * (1 - Math.Exp(-dt * 4));
     }
 
+    double drift, driftAt;
+    /// <summary>Time for waves and sway. It stands still while the music does.</summary>
+    double Drift(double wall)
+    {
+        double gap = wall - driftAt; driftAt = wall; if (Moving) drift += Math.Clamp(gap, 0, .1); return drift;
+    }
+
     internal void Paint(LyricView view, DrawingContext dc)
     {
-        bool tile = view.Tile != null, demo = tile || view.Sample && cues.Length == 0;
+        // A card under the pointer plays along with the song when there is one.
+        bool tile = view.Tile != null, demo = tile && !(view.Live && playing && cues.Length > 0) || view.Sample && cues.Length == 0;
         var rows = demo ? Samples : cues;
         if (rows.Length == 0) return;
         double wall = frozen ?? motion.Elapsed.TotalSeconds;
-        double now = tile && !view.Live ? 9.9 : demo ? frozen ?? (wall + 20 + shift) % 16 : (frozen ?? (clock.IsRunning || desktop ? LiveTime() : seconds)) + shift + Early;
+        double now = demo && tile && !view.Live ? 9.75 : demo ? frozen ?? (wall + 20 + shift) % 16 : (frozen ?? (clock.IsRunning || desktop ? LiveTime() : seconds)) + shift + Early;
         int i = Array.FindLastIndex(rows, c => c.Time <= now);
         var score = new Score(this, view, dc, rows, demo ? 16 : duration, now, wall);
         if (i >= 0) score.Draw(i);
         score.Wait(i);
     }
 
-    enum Way { Light, Arrive, Focus, Letters }
+    enum Way { Light, Arrive, Gather }
 
     sealed class Score
     {
@@ -111,7 +86,6 @@ public partial class Player
         readonly string style; readonly bool tile, animate, compact;
         readonly Color fg, hi, muted;
         readonly Typeface face, heavy;
-        static readonly Typeface icons = new("Segoe UI Symbol");
         static readonly Color dark = Color.FromRgb(16, 13, 18);
         readonly Stack<(Matrix, double)> saved = new();
         Matrix place = Matrix.Identity; double fade = 1;
@@ -122,14 +96,20 @@ public partial class Player
             w = view.ActualWidth; h = view.ActualHeight; cx = w / 2; cy = h / 2;
             tile = view.Tile != null; style = view.Tile ?? prefs.Style; compact = !tile && h < 110;
             animate = prefs.Motion && SystemParameters.ClientAreaAnimation;
-            t = animate ? wall : 0; align = prefs.Align / 2.0;
-            fs = tile ? Math.Min(25, w * .09) : Math.Min(prefs.Size * (view.Sample ? Math.Clamp(w / 605, 1.1, 2.25) : view.Wall ? Math.Clamp(w / 720, 1, 3.4) : 1), h * (compact ? .57 : .30));
-            var (a, b, c) = host.Inks(); fg = ((SolidColorBrush)a).Color; hi = ((SolidColorBrush)b).Color; muted = ((SolidColorBrush)c).Color;
-            string font = style.StartsWith("Code") ? "Cascadia Mono, Consolas" : prefs.Font == "Segoe UI" ? Shape.Display : prefs.Font + ", Segoe UI";
+            t = !animate ? 0 : tile || host.frozen != null ? wall : host.Drift(wall); align = prefs.Align / 2.0;
+            fs = tile ? Math.Min(27, w * .095) : Math.Min(prefs.Size * (view.Sample ? Math.Clamp(w / 605, 1.1, 2.25) : view.Wall ? Math.Clamp(w / 720, 1, 3.4) : 1), h * (compact ? .57 : .30));
+            if (tile && LookOf(style) is var look) { fg = Hue(look.Ink); hi = Hue(look.Lit); muted = Hue(look.Rest); }
+            else { var (a, b, c) = host.Inks(); fg = ((SolidColorBrush)a).Color; hi = ((SolidColorBrush)b).Color; muted = ((SolidColorBrush)c).Color; }
+            bool plain = tile || prefs.Font == "Inter"; var font = plain ? Shape.Sans : new FontFamily(prefs.Font + ", Segoe UI");
             var slant = prefs.Italic ? FontStyles.Italic : FontStyles.Normal;
-            face = new(new FontFamily(font), slant, prefs.Bold ? FontWeights.Bold : FontWeights.Medium, FontStretches.Normal);
-            heavy = new(new FontFamily(prefs.Font == "Segoe UI" ? "Segoe UI" : font), slant, FontWeights.Black, FontStretches.Normal);
+            face = new(font, slant, prefs.Bold ? FontWeights.Bold : FontWeights.Medium, FontStretches.Normal);
+            heavy = new(font, slant, FontWeights.ExtraBold, FontStretches.Normal);
         }
+        Color Hue(string hex) => ((SolidColorBrush)host.Brush(hex)).Color;
+        static double Light(Color c) => (.3 * c.R + .59 * c.G + .11 * c.B) / 255;
+        /// <summary>Whichever of near-black and white reads better on a colour.</summary>
+        static Color On(Color c) => Light(c) > .55 ? dark : Colors.White;
+        static double Seed(double x) { x = Math.Sin(x * 12.9898) * 43758.5453; return x - Math.Floor(x); }
 
         // ---- drawing -------------------------------------------------------------------------------------------
         void Push(Matrix m, double alpha = 1)
@@ -175,16 +155,6 @@ public partial class Player
         {
             if (width > 0 && height > 0) dc.DrawRoundedRectangle(Ink(c, alpha), null, new Rect(x, y, width, height), Math.Min(radius, height / 2), Math.Min(radius, height / 2));
         }
-        /// <summary>A symbol springs in with its word. Words without a symbol draw nothing.</summary>
-        bool Icon(string word, double x, double y, double size, double age, double leave = 0)
-        {
-            string code = Symbol(word); if (code == "" || age < 0) return false;
-            var s = Shape.Of(code, icons); var b = s.Outline.Bounds; if (b.IsEmpty) return false;
-            double u = animate ? Ease.Spring(age, 15, .5) : 1, k = size / Math.Max(b.Width, b.Height) * (.4 + .6 * u);
-            var m = Matrix.Identity; m.Translate(-b.X - b.Width / 2, -b.Y - b.Height / 2); m.Scale(k, k); m.Rotate((1 - u) * -35); m.Translate(x, y - leave * size * .5);
-            Put(s.Outline, m, Ink(hi, Ease.Clamp(age / .12) * (1 - leave))); return true;
-        }
-
         // ---- timing --------------------------------------------------------------------------------------------
         Row? Get(int i) => host.RowAt(rows, i, songEnd);
         double Age(double start) => animate ? now - start : now >= start ? 99 : -1;
@@ -286,20 +256,14 @@ public partial class Player
                         double u = Ease.Spring(a);
                         Word(item.Shape, x, y + (1 - u) * size * .5, size, sung, Ease.Clamp(a / .14), .5 + .5 * u, (1 - Ease.Clamp(a / .2)) * size * .16);
                         break;
-                    case Way.Focus:
-                        double q = Ease.Out((a + .16) / .46), near = Ease.InOut((a + 1.5) / .8);
-                        if (a > 90) q = 1;
-                        Word(item.Shape, x, y, size, sung, Ease.Lerp(.3 * near, 1, q), Ease.Lerp(1.07, 1, q), (1 - q) * size * .3);
-                        break;
                     default:
-                        double step = Math.Min(.035, d * .6 / item.Shape.Letters.Length);
-                        if (a > .8 || !animate) { if (a >= 0) Word(item.Shape, x, y, size, Ease.Mix(muted, sung, focus), Ease.Lerp(.5, 1, focus)); break; }
-                        for (int n = 0; n < item.Shape.Letters.Length; n++)
+                        // Letters start apart and out of focus, then close up into the word.
+                        double q = a > 1.2 ? 1 : Ease.Out((a + .12) / .6); var set = item.Shape.Letters; if (q <= 0) break;
+                        if (q > .995) { Word(item.Shape, x, y, size, sung, 1); break; }
+                        for (int n = 0; n < set.Length; n++)
                         {
-                            var (outline, at, lw) = item.Shape.Letters[n]; double la = a - n * step; if (la <= 0) break;
-                            double s = Ease.Spring(la, 20, .5); var m = Matrix.Identity;
-                            m.ScaleAt(.3 + .7 * s, .3 + .7 * s, lw / 2, 0); m.Translate(at, (1 - s) * 22); m.Scale(size / 100, size / 100); m.Translate(x, y);
-                            Put(outline, m, Ink(sung, Ease.Clamp(la / .08)));
+                            var m = Matrix.Identity; m.Translate(set[n].X + (n - (set.Length - 1) / 2.0) * 24 * (1 - q), 0); m.Scale(size / 100, size / 100); m.Translate(x, y);
+                            Put(set[n].Outline, m, Ink(sung, Ease.Clamp(q * 1.15)), (1 - q) * size * .26);
                         }
                         break;
                 }
@@ -309,9 +273,9 @@ public partial class Player
         // ---- scenes --------------------------------------------------------------------------------------------
         public void Draw(int i)
         {
-            bool dots = !compact && style is "Record" or "Magnetic Rose";
+            bool dots = !compact && style == "Embers";
             if (dots) (view.Dots ??= new()).Begin(w, h, VisualTreeHelper.GetDpi(view).DpiScaleX * (host.quality > 1 ? .6 : 1)); else view.Dots = null;
-            if (prefs.Shadow) Box(0, 0, w, h, 18, Colors.Black, .36);
+            if (prefs.Shadow && !view.Sample) Box(0, 0, w, h, 18, Colors.Black, .36);
             else if (view.Overlay)
             {
                 // A feathered pool of shade keeps the type readable on bright windows without a visible box.
@@ -319,7 +283,8 @@ public partial class Player
                 dc.DrawRectangle(shade, null, new Rect(0, 0, w, h));
             }
             var row = Get(i);
-            bool rolls = !compact && style is "Classic" or "Silk" && prefs.Context && !compact || !compact && style is "Song Wall" or "Wall" or "Messages" or "Fisheye" or "Fisheye Visual" or "Fishbang" or "Codestyle" or "Codestyle Visual" or "Slot Machine";
+            // These handle the change of line themselves; the rest hand over with a short fade.
+            bool rolls = !compact && (style is "Verse" or "Thread" or "Tide" or "Skyline" or "Departures" or "Poster" or "Marquee" || style is "Lines" or "Haze" && prefs.Context);
             double since = now - rows[i].Time;
             if (animate && (!rolls || row == null) && since < .22 && Get(i - 1) is { } gone)
             {
@@ -355,18 +320,14 @@ public partial class Player
         {
             if (compact) { Enter(r, leaving, () => Text(r, Flow(r.Words, fs, w - 10, 1), 5, w - 10, align, cy, Way.Light)); return; }
             int k = Current(r); double age = Age(r, k), part = Ease.Clamp(age / Length(r, k));
-            string word = r.Words[k].Text.Trim();
             double pad = Math.Max(6, w * .03), inner = w - pad * 2;
             switch (style)
             {
-                case "Fisheye" or "Fisheye Visual": Lens(r, k, false); break;
-                case "Fishbang": Lens(r, k, true); break;
-                case "Messages": Bubbles(r); break;
-                case "Song Wall": Roll(r, h * .2, 2, .62, Math.Min(fs, h * .17), 1, Way.Light, _ => 0); break;
-                case "Wall": Roll(r, h * .27, 3, .8, Math.Min(fs * 1.15, h * .23), 1, Way.Letters, n => Math.Sin(t * .5 + n * 1.7) * w * .035); break;
-                case "Karaoke":
+                case "Thread": Bubbles(r); break;
+                case "Verse": Roll(r, h * .2, 2, .62, Math.Min(fs, h * .17), 1, Way.Light); break;
+                case "Sweep":
                     var line = Flow(r.Words, Math.Min(fs * 1.25, h * .3), inner, 2);
-                    double track = Math.Min(inner, Math.Max(80, line.Width)), left = pad + (inner - track) * align, thick = Math.Max(3, fs * .07), done = Ease.Clamp((k + part) / r.Words.Length);
+                    double track = Math.Min(inner, Math.Max(80, line.Width)), left = pad + (inner - track) * align, thick = Math.Max(4, fs * .11), done = Ease.Clamp((k + part) / r.Words.Length);
                     double bar = cy - h * .03 + line.Lines * line.Size * Lead / 2 + fs * .3;
                     Enter(r, leaving, () =>
                     {
@@ -374,23 +335,25 @@ public partial class Player
                         Box(left, bar, track, thick, thick, fg, .16); Box(left, bar, Math.Max(thick, track * done), thick, thick, hi, 1);
                     });
                     break;
-                case "Butter": Phrases(r, k); break;
-                case "Codestyle" or "Codestyle Visual": Code(r, k, age); break;
-                case "Flashbang" or "Flashbang Visual": Bang(r, k, age, leaving); break;
-                case "Slot Machine": Reels(r, k); break;
-                case "Constellation" or "Branches" or "Web": Path(r, k, age, leaving); break;
-                case "Record" or "Magnetic Rose": Particles(r, k, age, leaving); break;
-                case "Silk" when !prefs.Context: Text(r, Flow(r.Words, fs * 1.15, inner, 3), pad, inner, align, cy, Way.Focus); break;
-                case "Silk": Roll(r, h * .34, 1, .5, fs * 1.1, 2, Way.Focus, _ => 0); break;
-                case "Classic" when prefs.Context: Roll(r, h * .33, 1, .54, fs, 2, Way.Light, _ => 0); break;
+                case "Tide": Tide(r); break;
+                case "Skyline": Towers(r, k, age); break;
+                case "Departures": Board(r); break;
+                case "Labels": Tape(r); break;
+                case "Poster": Poster(r, k); break;
+                case "Marquee": Strip(r, k); break;
+                case "Embers": Burn(r, leaving); break;
+                case "Haze" when !prefs.Context: Text(r, Flow(r.Words, fs * 1.15, inner, 3), pad, inner, align, cy, Way.Gather); break;
+                case "Haze": Roll(r, h * .34, 1, .5, fs * 1.1, 2, Way.Gather); break;
+                case "Lines" when prefs.Context: Roll(r, h * .33, 1, .5, fs * 1.05, 2, Way.Light); break;
                 default: Enter(r, leaving, () => Text(r, Flow(r.Words, fs, inner, 2), pad, inner, align, cy, Way.Light)); break;
             }
         }
 
         /// <summary>A column of lines that glides up as each new line begins.</summary>
-        void Roll(Row r, double spacing, int reach, double small, double size, int lines, Way way, Func<int, double> drift)
+        void Roll(Row r, double spacing, int reach, double small, double size, int lines, Way way)
         {
             double pad = Math.Max(6, w * .05), inner = w - pad * 2, slide = 0;
+            if (tile && lines == 1) size = rows.Min(x => Flow(Timings(x, x.Time + 4), size, inner, 1).Size);
             for (var (x, n) = ((Row?)r, 0); x != null && n < 4; x = Neighbour(x, -1), n++) slide += Ease.Settle(Age(x.Time), 8);
             for (int d = -reach - 1; d <= reach + 1; d++)
             {
@@ -398,57 +361,14 @@ public partial class Player
                 if (row == null || way != Way.Light && d > 0) continue;
                 double rel = d + slide, far = Math.Abs(rel), focus = way != Way.Light && d == 0 ? 1 : Ease.InOut(1 - far), alpha = Ease.Clamp((reach + .75 - far) / .75);
                 if (alpha <= 0) continue;
-                double middle = cy + rel * spacing + (way == Way.Letters ? spacing * .85 : way == Way.Focus ? h * .08 : 0);
-                var block = Flow(row.Words, size, inner / (way == Way.Letters ? 1.08 : 1), lines);
+                double middle = cy + rel * spacing + (way == Way.Gather ? h * .08 : 0);
+                var block = Flow(row.Words, size, inner, lines);
+                // A line that wraps is set smaller, so it never runs into its neighbours.
+                if (block.Lines > 1 && block.Size > spacing / 1.75) block = Flow(row.Words, spacing / 1.75, inner, lines);
                 Push(Zoom(Ease.Lerp(small, 1, focus), pad + inner * align, middle), alpha);
-                if (way == Way.Focus && d < 0) Text(row, block, pad, inner, align, middle, Way.Light, focus);
-                else Text(row, block, pad + drift(row.Index), inner, align, middle, way, focus);
+                if (way == Way.Gather && d < 0) Text(row, block, pad, inner, align, middle, Way.Light, focus);
+                else Text(row, block, pad, inner, align, middle, way, focus);
                 Pop();
-            }
-        }
-
-        /// <summary>Words pass a real lens: outlines are bent point by point, so letters bulge towards the middle.</summary>
-        void Lens(Row r, int k, bool across)
-        {
-            double slide = 0;
-            for (int d = 0; d > -5; d--) if (Near(r, k, d) is { } x) slide += 1 - Ease.Spring(Age(x.Row, x.Word), 15, .74);
-            double size = across ? Math.Min(h * .42, fs * 1.7) : Math.Min(h * .37, fs * 1.75), tilt = animate ? Math.Sin(t * .9) * .035 : 0;
-            var near = Enumerable.Range(-4, 8).Select(d => (D: d, At: Near(r, k, d))).Where(x => x.At != null)
-                .Select(x => { var s = Shape.Of(x.At!.Value.Row.Words[x.At.Value.Word].Text.Trim(), face); return (x.D, x.At.Value.Row, x.At.Value.Word, Shape: s, Size: Math.Min(size, w * .6 / Math.Max(1, s.Width) * 100)); }).ToArray();
-            double Scale(double far) => Ease.Lerp(1, across ? .42 : .6, Ease.Clamp(far));
-            double[] centres = new double[near.Length];
-            if (across)
-                for (int n = 1; n < near.Length; n++)
-                    centres[n] = centres[n - 1] + (near[n - 1].Shape.Width * near[n - 1].Size + near[n].Shape.Width * near[n].Size) / 200 * .72 + size * .32;
-            double camera = 0;
-            if (across)
-            {
-                double pos = Math.Clamp(-slide - near[0].D, 0, near.Length - 1); int n = Math.Min((int)pos, near.Length - 2);
-                camera = near.Length == 1 ? 0 : Ease.Lerp(centres[n], centres[n + 1], pos - n);
-            }
-            double rx = across ? w * .5 : Math.Max(w * .34, size * 2), ry = h * .5;
-            Point Glass(Point p)
-            {
-                double x = (p.X - cx) / rx, y = (p.Y - cy) / ry, r2 = x * x + y * y, g = 1 + .26 * Math.Max(0, 1 - r2) - .05;
-                return new(cx + (p.X - cx) * g, cy + (p.Y - cy) * g + (p.X - cx) * tilt);
-            }
-            for (int n = 0; n < near.Length; n++)
-            {
-                var (d, row, j, shape, full) = near[n]; double rel = d + slide, far = Math.Abs(rel), alpha = Ease.Clamp((1.75 - far) / .6) * Ease.Lerp(1, .5, Ease.Clamp(far));
-                if (alpha <= 0) continue;
-                double s = full * Scale(far) / 100, a = Age(row, j);
-                var m = Matrix.Identity; m.Translate(-shape.Width / 2, 34); m.Scale(s, s);
-                m.Translate(across ? cx + centres[n] - camera : cx, across ? cy : cy + rel * h * .345);
-                double box = d == 0 ? Ease.Out(a / .2) : 0, close = d == -1 && Near(r, k, 0) is { } c ? 1 - Ease.Clamp(Age(c.Row, c.Word) / .16) : 0;
-                if (a < 0) box = close = 0;
-                if (box > 0 || close > 0)
-                    dc.DrawGeometry(Ink(prefs.Words ? hi : fg, d == 0 ? 1 : close), null, Shape.Bend(Shape.Box(-13, Math.Min(-84, shape.Outline.Bounds.Top - 7), (shape.Width + 26) * (d == 0 ? box : 1), Math.Max(28, shape.Outline.Bounds.Bottom + 7) - Math.Min(-84, shape.Outline.Bounds.Top - 7)), m, Glass));
-                dc.DrawGeometry(Ink(Ease.Mix(fg, dark, Math.Max(box * box, close)), Math.Max(alpha, close)), null, shape.Bend(m, Glass));
-                if (style.EndsWith("Visual") && a >= 0)
-                {
-                    double size2 = full * Scale(far) * .62, edge = Glass(new(cx + shape.Width * s / 2, cy + rel * h * .345)).X;
-                    Push(Matrix.Identity, alpha); Icon(row.Words[j].Text, edge + size2 * .95 + full * .1, cy + rel * h * .345 * .96, size2, a); Pop();
-                }
             }
         }
 
@@ -474,20 +394,12 @@ public partial class Player
                 if (!animate) pop = room = 1;
                 y -= height * room;
                 bool mine = row.Index % 2 != 0; double x = mine ? left + column - width : left;
-                double top = d == 0 ? bottom - height : y, corner = Math.Min(height / 2, size * .85);
-                Color fill = mine ? hi : Color.FromRgb(44, 43, 50); double light = (.3 * fill.R + .59 * fill.G + .11 * fill.B) / 255;
+                double top = d == 0 ? bottom - height : y, corner = Math.Min(height / 2, size * .7);
+                Color fill = mine ? hi : tile ? Color.FromRgb(223, 223, 228) : Color.FromRgb(38, 40, 48);
                 double alpha = Ease.Clamp(born / .12) * Ease.Clamp((top + height * .7) / (h * .22));
                 Push(Zoom(.55 + .45 * pop, mine ? x + width : x, top + height), alpha);
-                double tx = mine ? x + width : x, dir = mine ? 1 : -1, by = top + height;
-                var tail = new StreamGeometry(); using (var g = tail.Open())
-                {
-                    g.BeginFigure(new(tx - dir * corner * .1, by - corner * .9), true, true);
-                    g.QuadraticBezierTo(new(tx, by - corner * .1), new(tx + dir * corner * .36, by + corner * .08), false, true);
-                    g.QuadraticBezierTo(new(tx - dir * corner * .3, by + corner * .14), new(tx - dir * corner * .9, by - corner * .12), false, true);
-                }
-                var shape = new CombinedGeometry(GeometryCombineMode.Union, new RectangleGeometry(new Rect(x, top, width, height), corner, corner), tail); shape.Freeze();
-                dc.DrawGeometry(Ink(fill, 1), null, shape);
-                Color ink = light > .55 ? dark : Colors.White;
+                dc.DrawRoundedRectangle(Ink(fill, 1), null, new Rect(x, top, width, height), corner, corner);
+                Color ink = On(fill);
                 foreach (var item in b.Items)
                 {
                     double a = d > 0 ? 99 : Age(row, item.Word); if (a < 0) break;
@@ -499,160 +411,165 @@ public partial class Player
             }
         }
 
-        /// <summary>Short phrases glide through the centre with a symbol above.</summary>
-        void Phrases(Row r, int k)
+        /// <summary>Words surface through a moving waterline, and the last line sinks back under it.</summary>
+        void Tide(Row r)
         {
-            int groups = (int)Math.Ceiling(r.Words.Length / 4.0), per = (int)Math.Ceiling(r.Words.Length / (double)groups), g = k / per;
-            double born = Age(r, g * per), size = Math.Min(fs * 1.5, h * .32), inner = w * .9;
-            void Phrase(int n, double leave)
+            double level = h * .64, swell = Math.Max(1.5, h * .012), since = Age(r.Time);
+            Geometry Water(double lift, double phase, bool above)
             {
-                var words = r.Words.Skip(n * per).Take(per).ToArray(); var b = Flow(words, size, inner, 2);
-                string symbol = words.Select(x => x.Text).FirstOrDefault(x => Symbol(x) != "") ?? ""; int at = Array.FindIndex(words, x => x.Text == symbol);
-                double lower = at >= 0 ? size * .42 : 0;
-                Push(Move(0, -size * .7 * leave * leave), Math.Pow(1 - leave, 1.5));
-                if (at >= 0) Icon(symbol, cx, cy - b.Lines * b.Size * Lead / 2 - size * .12, size * .72, Age(r, n * per + at));
-                Text(r, b, cx - inner / 2, inner, .5, cy + lower, Way.Arrive, 1, n * per);
-                Pop();
+                var g = new StreamGeometry(); using (var o = g.Open())
+                {
+                    o.BeginFigure(new(-4, above ? -h : h + 4), true, true);
+                    for (int n = 0; n <= 28; n++) { double x = -4 + (w + 8) * n / 28; o.LineTo(new(x, level + lift + swell * (Math.Sin(x / w * 9 + t * 1.3 + phase) + .6 * Math.Sin(x / w * 17 - t * .9 + phase * 2))), false, true); }
+                    o.LineTo(new(w + 4, above ? -h : h + 4), false, true);
+                }
+                g.Freeze(); return g;
             }
-            if (g > 0 && born < .32) Phrase(g - 1, born / .32);
-            Phrase(g, 0);
-        }
-
-        /// <summary>The line is typed at a steady pace inside each word and the cursor slides between letters.</summary>
-        void Code(Row r, int k, double age)
-        {
-            double size = Math.Min(fs * .92, h * .2), pad = Math.Max(10, w * .06), prompt = size * 1.1, room = w - pad * 2 - prompt - size, slide = Ease.Settle(Age(r.Time), 9);
-            var b = Flow(r.Words, size, room, h > 200 ? 2 : 1); var red = Color.FromRgb(255, 77, 77);
-            double left = pad + prompt, spread = (b.Lines - 1) * b.Size * Lead / 2, caret = Baseline(b, 0, cy);
-            var back = Neighbour(r, -1); var next = Neighbour(r, 1);
-            void Quiet(string s, double at, double alpha) { while (s.Length > 12 && Shape.Of(s, face).Width * size * .45 / 100 > room) s = s[..^7].TrimEnd() + "…"; var g = Shape.Of(s, face); double z = Math.Min(size * .62, room / g.Width * 100); Word(g, left, at + z * .335, z, muted, alpha); }
-            if (back != null) Quiet("// " + string.Concat(back.Words.Select(x => x.Text)).Trim(), cy - (h * .27 + spread) * (1 - slide), .55 * Ease.Clamp(1.3 - slide * 1.6));
-            if (back != null && slide > .02 && Neighbour(back, -1) is { } older) Quiet("// " + string.Concat(older.Words.Select(x => x.Text)).Trim(), cy - (h * .27 + spread) * (2 - slide), .55 * slide);
-            if (next != null) Quiet(string.Concat(next.Words.Select(x => x.Text)).Trim(), cy + h * .27 + spread + slide * h * .1, .3 * (1 - slide));
-            Word(Shape.Of(">", face), pad, caret, b.Size, red, .9);
-            double cursor = left;
+            var b = Flow(r.Words, Math.Min(fs * 1.2, h * .27), w * .88, 2); double middle = level - b.Lines * b.Size * Lead / 2 + b.Size * .06, side = align;
+            dc.PushClip(Water(0, 0, true));
+            if (since < .6 && Neighbour(r, -1) is { } old && old.Index == r.Index - 1)
+            {
+                var o = Flow(old.Words, b.Size, w * .88, 2); double u = Ease.InOut(since / .5);
+                Push(Move(0, u * (o.Lines + .6) * o.Size * Lead)); Text(old, o, w * .06, w * .88, side, level - o.Lines * o.Size * Lead / 2 + o.Size * .06, Way.Light); Pop();
+            }
             foreach (var item in b.Items)
             {
-                double a = Age(r, item.Word); if (a < 0) break;
-                var letters = item.Shape.Letters; double typed = Ease.Clamp(a / (Length(r, item.Word) * .62)) * letters.Length;
-                Color c = Ease.Mix(hi, fg, prefs.Words ? Ease.InOut((a - Length(r, item.Word)) / .4) : 1);
-                // A finished word is one shape. Only the word being typed needs its letters drawn apart.
-                bool whole = typed >= letters.Length && (typed - letters.Length + 1) * 1.6 >= 1 && a > Length(r, item.Word) * .62 + .05;
-                if (whole) Word(item.Shape, left + item.X, Baseline(b, item.Line, cy), b.Size, c, 1);
-                else for (int n = 0; n < letters.Length && n < typed; n++)
+                double a = Age(r, item.Word) - (since < 90 ? Math.Max(0, .22 - (r.Words[item.Word].Start - r.Time)) : 0); if (a <= 0) continue;
+                double u = Ease.Spring(a, 11, .62), bob = animate ? Math.Sin(t * 1.3 + item.X / w * 9) * swell * .7 : 0, y = Baseline(b, item.Line, middle);
+                Word(item.Shape, w * .06 + (w * .88 - b.Widths[item.Line]) * side + item.X, y + bob + (1 - u) * (level - y + b.Size), b.Size, prefs.Words ? Ease.Mix(hi, fg, Ease.InOut((a - Length(r, item.Word)) / .5)) : fg, 1);
+            }
+            dc.Pop();
+            dc.DrawGeometry(Ink(hi, tile ? .55 : .16), null, Water(swell * 2.5, 2.1, false)); dc.DrawGeometry(Ink(hi, tile ? .75 : .2), null, Water(0, 0, false));
+        }
+
+        /// <summary>Each letter of the word stands on its own tower. The old block goes down as the next goes up.</summary>
+        void Towers(Row r, int k, double age)
+        {
+            void Block(Row row, int j, double a, double fall)
+            {
+                var s = Shape.Of(row.Words[j].Text.Trim(), heavy); int count = s.Letters.Length; double z = Math.Min(fs * 1.35, h * .23), gap = z * .1;
+                double Wide(int n) => Math.Max(z * .72, s.Letters[n].Width * z / 100 + z * .3);
+                double all = Enumerable.Range(0, count).Sum(Wide) + gap * (count - 1), fit = Math.Min(1, w * .92 / all); z *= fit; gap *= fit;
+                double x = (w - all * fit) * (tile ? .5 : align); if (align < .2 && !tile) x += w * .04; else if (align > .8 && !tile) x -= w * .04;
+                for (int n = 0; n < count; n++)
                 {
-                    var m = Matrix.Identity; m.Translate(letters[n].X, 0); m.Scale(b.Size / 100, b.Size / 100); m.Translate(left + item.X, Baseline(b, item.Line, cy));
-                    Put(letters[n].Outline, m, Ink(c, Ease.Clamp((typed - n) * 1.6)));
+                    double wide = Wide(n), seed = Seed(n * 3.7 + j * 1.3 + row.Index * 5.1 + 1), up = Ease.Spring(a - n * .028, 13, .6) * (1 - Ease.InOut(fall * 1.3 - n * .3 / count)), tall = h * (.36 + .34 * seed) * up;
+                    if (up <= .01) { x += wide + gap; continue; }
+                    Color c = Ease.Mix(prefs.Words ? hi : fg, n % 2 == 0 ? fg : muted, new[] { 0, .75, .3 }[(n + j) % 3]); double top = h - tall, round = Math.Min(z * .14, wide * .3);
+                    dc.DrawRoundedRectangle(Ink(c, 1), null, new Rect(x, top, wide, tall + round * 2), round, round);
+                    var (outline, _, lw) = s.Letters[n]; var m = Matrix.Identity; m.Scale(z / 100, z / 100); m.Translate(x + (wide - lw * z / 100) / 2, top + z * .98);
+                    Put(outline, m, Ink(On(c), 1)); x += wide + gap;
                 }
-                caret = Baseline(b, item.Line, cy); double run = item.Shape.Width * b.Size / 100, part2 = typed / letters.Length;
-                cursor = left + item.X + run * (item.Back ? 1 - part2 : part2) - (item.Back ? b.Size * .7 : 0);
             }
-            double blink = !animate || part(k) ? 1 : .15 + .85 * Ease.InOut(.5 + 1.4 * Math.Sin(t * 6.2));
-            Box(cursor + b.Size * .1, caret - b.Size * .795, b.Size * .5, b.Size * .98, b.Size * .06, red, blink);
-            if (style.EndsWith("Visual")) Icon(r.Words[k].Text, w - pad - size * .1, cy - h * .27, size * 1.1, age);
-            bool part(int n) => age >= 0 && age < Length(r, n) * .62;
+            if (age < .16 && Near(r, k, -1) is { } old && Age(old.Row, old.Word) < 8) Block(old.Row, old.Word, 99, Ease.Clamp(age / .16));
+            if (age >= 0) Block(r, k, age - (animate ? .1 : 0), 0);
+            var small = Flow(r.Words, Math.Min(fs * .5, h * .1), w * .9, 1); if (!tile) Enter(r, false, () => Text(r, small, w * .05, w * .9, align, h * .1, Way.Light, .9));
         }
 
-        /// <summary>One word fills the stage, landing from in front of the glass.</summary>
-        void Bang(Row r, int k, double age, bool leaving)
+        /// <summary>A station board. Every letter flaps over a few times before it settles.</summary>
+        void Board(Row r)
         {
-            bool visual = style.EndsWith("Visual") && Symbol(r.Words[k].Text) != ""; double max = Math.Min(h * .46, fs * 2.6), middle = visual ? h * .5 : h * .43;
-            void Big(int j, double a, double leave)
+            var cells = new List<(string Glyph, int Word, int Order)[]>();
+            foreach (var x in r.Words.Select((x, j) => (Text: x.Text.Trim().ToUpperInvariant(), j)))
             {
-                var s = Shape.Of(r.Words[j].Text.Trim().ToUpperInvariant(), heavy); double z = Math.Min(max, w * .92 / Math.Max(1, s.Width) * 100), land = Ease.Spring(a, 21, .62);
-                Word(s, cx - s.Width * z / 200, middle + z * .34, z, prefs.Words ? hi : fg, Ease.Clamp(a / .06) * (1 - leave), Ease.Lerp(1.55, 1, land) - leave * .14, (1 - Ease.Clamp(a / .15)) * z * .13 + leave * z * .07);
+                var s = Shape.Of(x.Text, heavy);
+                // Joined scripts keep the word whole on one wide flap.
+                cells.Add(s.Letters.Length == x.Text.Length ? x.Text.Select((c, n) => (c.ToString(), x.j, n)).ToArray() : [(x.Text, x.j, 0)]);
             }
-            if (age < 0) return;
-            double glow = Math.Exp(-5 * age) * .2;
-            if (glow > .01)
+            int Span((string Glyph, int, int) c) => c.Glyph.Length == 1 ? 1 : Math.Max(1, (int)Math.Ceiling(Shape.Of(c.Glyph, heavy).Width / 74));
+            (int Cols, List<List<(string, int, int)[]>> Rows) Wrap(int cols)
             {
-                var halo = new RadialGradientBrush(Ink(hi, glow).Color, Ink(hi, 0).Color); halo.Freeze(); dc.DrawEllipse(halo, null, new(cx, middle), w * .42, h * .5);
+                var rows = new List<List<(string, int, int)[]>> { new() }; int used = 0, most = 0;
+                foreach (var word in cells) { int n = word.Sum(Span); if (used > 0 && used + 1 + n > cols) { rows.Add(new()); used = 0; } used += (used > 0 ? 1 : 0) + n; most = Math.Max(most, used); rows[^1].Add(word); }
+                return (Math.Max(cols, most), rows);
             }
-            if (k > 0 && age < .13) Big(k - 1, 99, age / .13);
-            Big(k, age, 0);
-            if (visual) Icon(r.Words[k].Text, cx, h * .15, Math.Min(max * .45, h * .2), age);
-            var small = Flow(r.Words, Math.Min(fs * .46, h * .11), w * .9, 1); Enter(r, leaving, () => Text(r, small, w * .05, w * .9, .5, h * .87, Way.Light, .8));
-        }
-
-        /// <summary>Three reels. A word drops into its window and rolls the previous one out.</summary>
-        void Reels(Row r, int k)
-        {
-            double icon = w * .13, gap = w * .014, reel = (w * .94 - icon - gap * 3) / 3, high = Math.Min(h * .62, fs * 2.5), top = cy - high / 2, left = w * .03;
-            int start = k / 3 * 3;
-            int marked = Array.FindLastIndex(r.Words, k, k + 1, x => Symbol(x.Text) != "");
-            Box(left, top, icon, high, high * .2, fg, .07);
-            if (marked >= 0) Icon(r.Words[marked].Text, left + icon / 2, cy, Math.Min(icon * .5, high * .42), Age(r, marked));
-            for (int j = 0; j < 3; j++)
+            // The board keeps its size from line to line, and only grows for a long word or a very long line.
+            const double shape = 1.42; int lines = 3, longest = cells.Max(x => x.Sum(Span)); double cw = Math.Min(fs * 1.05, h * .9 / lines / shape / 1.08); int cols = Math.Clamp((int)(w * .95 / cw), 8, 20);
+            var plan = Wrap(Math.Max(cols, longest)); while (plan.Rows.Count > lines && plan.Cols < 60) plan = Wrap(plan.Cols + 1);
+            lines = Math.Max(lines, plan.Rows.Count); cw = Math.Min(cw, Math.Min(w * .95 / plan.Cols, h * .9 / lines / shape / 1.08));
+            double ch = cw * shape, line = ch * 1.08, left = cx - plan.Cols * cw / 2, top = cy - lines * line / 2;
+            Color flap = Color.FromRgb(20, 22, 26); double z = cw * 1.12;
+            for (int y = 0; y < lines; y++)
             {
-                double x = left + icon + gap + j * (reel + gap); int n = start + j; double a = n < r.Words.Length ? Age(r, n) : -1;
-                bool hot = n == k && a >= 0; double glow = a < 0 ? 0 : Ease.Out(a / .15) * (1 - Ease.InOut((a - Length(r, Math.Min(n, r.Words.Length - 1))) / .4));
-                Box(x, top, reel, high, high * .2, Ease.Mix(fg, hi, glow), .08 + .1 * glow);
-                dc.PushClip(new RectangleGeometry(new Rect(x, top, reel, high), high * .2, high * .2));
-                double drop = a < 0 ? 0 : Ease.Spring(a, 16, .6);
-                void Face(Row from, int i, double y, Color c, double alpha)
+                var row = y < plan.Rows.Count ? plan.Rows[y].SelectMany((x, n) => n == 0 ? x : [("", -1, 0), .. x]).ToArray() : []; int col = 0;
+                for (int n = 0; col < plan.Cols; n++)
                 {
-                    var s = Shape.Of(from.Words[i].Text.Trim(), face); double z = Math.Min(Math.Min(fs * 1.15, high * .5), reel * .84 / Math.Max(1, s.Width) * 100);
-                    Word(s, x + (reel - s.Width * z / 100) / 2, cy + y + z * .335, z, c, alpha);
-                }
-                var before = n - 3 >= 0 ? r : Neighbour(r, -1); int shown = n - 3;
-                if (before != null && before != r) { shown = before.Words.Length - 1; while (shown >= 0 && shown % 3 != j) shown--; }
-                if (before != null && shown >= 0 && drop < 1) Face(before, shown, drop * high, fg, a < 0 ? .3 : .3 * (1 - Ease.Clamp(drop)));
-                if (a >= 0) Face(r, n, (drop - 1) * high, prefs.Words ? Ease.Mix(fg, hi, glow) : fg, 1);
-                dc.Pop();
-            }
-        }
-
-        /// <summary>A line draws itself from word to word and each arrival lights a node.</summary>
-        void Path(Row r, int k, double age, bool leaving)
-        {
-            int count = Math.Min(r.Words.Length, 40); bool web = style == "Web", tree = style == "Branches"; double unit = Math.Clamp(h / 160, .7, 2.2);
-            var nodes = Enumerable.Range(0, count).Select(j =>
-            {
-                double u = (j + .5) / count, seed = Math.Sin((j + 1) * 12.9898 + r.Index * 4.1) * 43758.5453; seed -= Math.Floor(seed);
-                if (web) return new Point(cx + w * .44 * Math.Cos(u * Math.Tau - Math.PI / 2 + Math.Sin(t * .15) * .06), cy + h * .45 * Math.Sin(u * Math.Tau - Math.PI / 2 + Math.Sin(t * .15) * .06));
-                return new Point(w * (.05 + .9 * u), h * (tree ? .34 + .09 * Math.Sin(j * 1.9 + r.Index) : .13 + .36 * seed) + Math.Sin(t * .7 + j * 1.3) * h * .012);
-            }).ToArray();
-            double Grow(int j) => leaving ? 1 : Ease.Out(Age(r, j) / .34);
-            Point Hub(int j) { var v = nodes[j] - new Point(cx, cy); return new Point(cx, cy) + v * .84; }
-            for (int j = 0; j < count; j++)
-            {
-                double g = Grow(j), a = Age(r, j), hot = a < 0 ? 0 : 1 - Ease.InOut((a - Length(r, j)) / .6);
-                Color c = Ease.Mix(fg, hi, .35 + .65 * hot);
-                dc.DrawEllipse(Ink(muted, .32 * (1 - g)), null, nodes[j], 1.7 * unit, 1.7 * unit);
-                if (g <= 0) continue;
-                if (web)
-                {
-                    dc.DrawLine(Line(c, .5 + .4 * hot, 1.1 * unit), Hub(j), Hub(j) + (nodes[j] - Hub(j)) * g);
-                    if (j > 0) foreach (double ring in new[] { 0, .5, 1 })
+                    var c = n < row.Length ? row[n] : ("", -1, 0); int span = Math.Min(c.Item1 == "" ? 1 : Span(c), plan.Cols - col); double x = left + col * cw, wide = span * cw, at = top + y * line; col += span;
+                    Box(x + cw * .04, at, wide - cw * .08, ch, cw * .13, flap, tile ? .85 : .8);
+                    if (c.Item1 != "")
                     {
-                        Point from = Hub(j - 1) + (nodes[j - 1] - Hub(j - 1)) * ring, to = Hub(j) + (nodes[j] - Hub(j)) * ring, mid = from + (to - from) / 2, sag = mid + (new Point(cx, cy) - mid) * .06;
-                        Curve(from, sag, sag, to, g, Line(c, .28 + .3 * hot, .9 * unit));
+                        double a = Age(r, c.Item2) - Math.Min(.03, Length(r, c.Item2) * .5 / 12) * c.Item3; int turns = 3; double step = .055, turn = a / step; string glyph = c.Item1;
+                        if (a > 0)
+                        {
+                            bool still = turn >= turns || !animate; double open = still ? 1 : Math.Abs(Math.Cos(Math.PI * (turn - Math.Floor(turn) - 1)));
+                            if (!still && turn < turns - .5 && glyph.Length == 1) glyph = ((char)('A' + (int)(Seed(Math.Floor(turn + .5) + c.Item3 * 7 + c.Item2 * 3 + 1) * 26))).ToString();
+                            var s = Shape.Of(glyph, face); double fit = (wide - cw * .2) / Math.Max(1, s.Width); var m = Matrix.Identity; m.Translate(-s.Width / 2, 36); m.Scale(Math.Min(z / 100, fit), (glyph.Length == 1 ? z / 100 : Math.Min(z / 100, fit)) * Math.Max(.05, open)); m.Translate(x + wide / 2, at + ch / 2);
+                            Color ink = tile ? fg : Ease.Mix(fg, Colors.White, Light(fg) < .4 ? 1 : 0); Put(s.Outline, m, Ink(prefs.Words ? Ease.Mix(tile || Light(hi) > .4 ? hi : ink, ink, Ease.InOut((a - Length(r, c.Item2)) / .5)) : ink, 1));
+                        }
                     }
-                    if (j == count - 1 && count > 2) foreach (double ring in new[] { 0, .5, 1 })
-                        dc.DrawLine(Line(c, .28, .9 * unit), Hub(j) + (nodes[j] - Hub(j)) * ring, Hub(j) + (nodes[j] - Hub(j)) * ring + (Hub(0) + (nodes[0] - Hub(0)) * ring - (Hub(j) + (nodes[j] - Hub(j)) * ring)) * g);
+                    Box(x + cw * .04, at + ch / 2 - ch * .012, wide - cw * .08, Math.Max(1, ch * .024), 0, Colors.Black, .75);
                 }
-                else if (tree)
-                {
-                    var from = j == 0 ? new Point(0, nodes[0].Y) : nodes[j - 1]; double bend = (nodes[j].X - from.X) * .5;
-                    Curve(from, new(from.X + bend, from.Y), new(nodes[j].X - bend, nodes[j].Y), nodes[j], g, Line(c, .85, 2 * unit));
-                    double up = j % 2 == 0 ? -1 : 1, twig = leaving ? 1 : Ease.Out((a - .12) / .5), reach = h * .13; var tip = nodes[j] + new Vector(reach * .7, up * reach);
-                    if (twig > 0) { Curve(nodes[j], nodes[j] + new Vector(reach * .5, 0), tip + new Vector(-reach * .1, -up * reach * .5), tip, twig, Line(c, .6, 1.3 * unit)); if (twig > .8) dc.DrawEllipse(Ink(hi, .8), null, tip, 2.2 * unit * (twig - .8) * 5, 2.2 * unit * (twig - .8) * 5); }
-                }
-                else if (j > 0) dc.DrawLine(Line(c, .55, 1.1 * unit), nodes[j - 1], nodes[j - 1] + (nodes[j] - nodes[j - 1]) * g);
-                double pop = leaving || !animate ? 1 : Ease.Spring(a - (j > 0 ? .14 : 0), 18, .45), dot = 3 * unit * pop;
-                if (hot > 0 && pop > 0) { var halo = new RadialGradientBrush(Ink(hi, .55 * hot).Color, Ink(hi, 0).Color); halo.Freeze(); dc.DrawEllipse(halo, null, nodes[j], dot * 5, dot * 5); }
-                if (pop > 0) dc.DrawEllipse(Ink(c, 1), null, nodes[j], dot * (1 + .5 * hot), dot * (1 + .5 * hot));
             }
-            if (web) Text(r, Flow(r.Words, fs, w * .5, 3), cx - w * .25, w * .5, .5, cy, Way.Arrive);
-            else Text(r, Flow(r.Words, fs, w * .92, 2), w * .04, w * .92, .5, h * .74, Way.Arrive);
         }
-        /// <summary>Draws the first part of a cubic curve.</summary>
-        void Curve(Point a, Point b, Point c, Point d, double g, Pen pen)
+
+        /// <summary>Every word is a strip of tape, pressed on a little crooked.</summary>
+        void Tape(Row r)
         {
-            static Point Mid(Point p, Point q, double u) => p + (q - p) * u;
-            Point ab = Mid(a, b, g), bc = Mid(b, c, g), cd = Mid(c, d, g), abc = Mid(ab, bc, g), bcd = Mid(bc, cd, g);
-            var s = new StreamGeometry(); using (var o = s.Open()) { o.BeginFigure(a, false, false); o.BezierTo(ab, abc, Mid(abc, bcd, g), true, true); }
-            s.Freeze(); dc.DrawGeometry(null, pen, s);
+            double size = Math.Min(fs * 1.05, h * .24); var shapes = r.Words.Select(x => Shape.Of(x.Text.Trim(), heavy)).ToArray(); var rows = new List<(int From, int To, double Wide)>();
+            for (int tries = 0; tries < 14; tries++, size *= .92)
+            {
+                rows.Clear(); int from = 0; double x = 0;
+                for (int j = 0; j < shapes.Length; j++) { double n = shapes[j].Width * size / 100 + size * .78; if (x > 0 && x + n > w * .92) { rows.Add((from, j, x)); from = j; x = 0; } x += n; }
+                rows.Add((from, shapes.Length, x)); if (rows.Count * size * 1.5 <= h * .92 && rows.Max(x => x.Wide) <= w * .98) break;
+            }
+            double high = size * 1.42; if (r.Words.Any(x => Backward(x.Text))) rows = rows.Select(x => x with { Wide = -x.Wide }).ToList();
+            for (int y = 0; y < rows.Count; y++)
+            {
+                double wide = Math.Abs(rows[y].Wide), x = w * .02 + (w * .96 - wide) * align, middle = cy + (y - (rows.Count - 1) / 2.0) * size * 1.5; bool back = rows[y].Wide < 0; if (back) x += wide;
+                for (int j = rows[y].From; j < rows[y].To; j++)
+                {
+                    double text = shapes[j].Width * size / 100, tape = text + size * .66, a = Age(r, j); if (back) x -= tape + size * .12; double mid = x + tape / 2, seed = Seed(j * 2.3 + r.Index * 7.7 + 1);
+                    if (a > 0)
+                    {
+                        double u = Ease.Spring(a, 19, .6); var m = Matrix.Identity; double grow = Ease.Lerp(1.45, 1, u); m.ScaleAt(grow, grow, mid, middle); m.RotateAt((seed - .5) * 7 + (1 - u) * (seed > .5 ? 9 : -9), mid, middle);
+                        Color c = ((j + r.Index) % 3) switch { 0 => hi, 1 => fg, _ => tile ? muted : Ease.Mix(hi, dark, .62) }; if (c == hi && Math.Abs(Light(hi) - Light(fg)) < .06 && !tile) c = Ease.Mix(hi, muted, .55);
+                        Push(m, Ease.Clamp(a / .09)); Box(x, middle - high / 2 + size * .05, tape, high, size * .1, Colors.Black, .16); Box(x, middle - high / 2, tape, high, size * .1, c, 1); Word(shapes[j], x + size * .33, middle + size * .35, size, On(c), 1); Pop();
+                    }
+                    if (!back) x += tape + size * .12;
+                }
+            }
+        }
+
+        /// <summary>The word being sung fills the whole width. Each one pushes the last off the top.</summary>
+        void Poster(Row r, int k)
+        {
+            void Big(Row row, int j, double shift)
+            {
+                var s = Shape.Of(row.Words[j].Text.Trim(), heavy); var b = s.Outline.Bounds; if (b.IsEmpty) return;
+                double z = Math.Min(w * (tile ? 1.02 : .97) / b.Width, h * .94 / Math.Max(b.Height, 74)); var m = Matrix.Identity; m.Translate(-b.X - b.Width / 2, -b.Y - b.Height / 2); m.Scale(z, z); m.Translate(cx, cy + shift * h * 1.04);
+                Put(s.Outline, m, Ink(prefs.Words ? hi : fg, 1));
+            }
+            double a = Age(r, k), u = Ease.Out(a / .3); dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h)));
+            if (u < 1 && Near(r, k, -1) is { } old && (old.Row == r || r.Time - old.Row.Time < 12)) Big(old.Row, old.Word, -Math.Max(0, u));
+            if (a > 0) Big(r, k, 1 - u);
+            dc.Pop();
+        }
+
+        /// <summary>The song as one long line that slides past the middle.</summary>
+        void Strip(Row r, int k)
+        {
+            double size = Math.Min(fs * 2.1, h * .46), space = size * .3, slide = 0;
+            for (int d = 0; d > -5; d--) if (Near(r, k, d) is { } x) slide += 1 - Ease.Spring(Age(x.Row, x.Word), 11, .86);
+            var near = Enumerable.Range(-9, 19).Select(d => (D: d, At: Near(r, k, d))).Where(x => x.At != null).Select(x => { var s = Shape.Of(x.At!.Value.Row.Words[x.At.Value.Word].Text.Trim(), heavy); return (x.D, x.At.Value.Row, x.At.Value.Word, Shape: s, Wide: s.Width * size / 100); }).ToArray();
+            var centres = new double[near.Length]; for (int n = 1; n < near.Length; n++) centres[n] = centres[n - 1] + (near[n - 1].Wide + near[n].Wide) / 2 + space * (near[n].Row == near[n - 1].Row ? 1 : 3);
+            double pos = Math.Clamp(-slide - near[0].D, 0, near.Length - 1); int at = Math.Min((int)pos, Math.Max(0, near.Length - 2)); double camera = near.Length == 1 ? 0 : Ease.Lerp(centres[at], centres[at + 1], pos - at);
+            double y = cy + size * .345; Box(0, cy - size * .78, w, Math.Max(2, size * .035), 0, muted, .35); Box(0, cy + size * .74, w, Math.Max(2, size * .035), 0, muted, .35);
+            for (int n = 0; n < near.Length; n++)
+            {
+                double x = cx + centres[n] - camera - near[n].Wide / 2; if (x > w || x + near[n].Wide < 0) continue;
+                double a = Age(near[n].Row, near[n].Word), lit = Ease.Clamp(a / .14); Color c = prefs.Words ? Ease.Mix(hi, fg, Ease.InOut((a - Length(near[n].Row, near[n].Word)) / .5)) : fg;
+                Word(near[n].Shape, x, y, size, Ease.Mix(muted, c, lit), Ease.Lerp(.42, near[n].D < 0 ? .85 : 1, lit));
+            }
         }
 
         void Stamp((Color Color, double Alpha) dot, Point p, double r)
@@ -660,54 +577,23 @@ public partial class Player
             var at = place.Transform(p); view.Dots!.Dot(at.X, at.Y, r * place.M11, dot.Color, dot.Alpha * fade);
         }
 
-        /// <summary>Dots leave a spinning record or rose and snap into the word being sung. They part around the pointer.</summary>
-        void Particles(Row r, int k, double age, bool leaving)
+        /// <summary>A word holds while it is sung, then burns away into sparks and leaves its trace.</summary>
+        void Burn(Row r, bool leaving)
         {
-            bool rose = style == "Magnetic Rose";
-            Point cursor = new(-1e4, -1e4);
-            if (view.Overlay || view.Wall) { var pt = System.Windows.Forms.Cursor.Position; cursor = view.PointFromScreen(new Point(pt.X, pt.Y)); }
-            else if (view.IsMouseOver) cursor = Mouse.GetPosition(view);
-            double radius = Math.Min(h * .43, w * .17), hubX = w * .2, reach = Math.Max(34, h * .22), grain = Math.Clamp(h / 230, .55, 1.6), spin = t * .5;
-            Point Away(Point p)
+            var b = Flow(r.Words, Math.Min(fs * 1.3, h * .28), w * .9, 2); double lower = h * .07;
+            foreach (var item in b.Items)
             {
-                var v = p - cursor; double d = v.Length; if (d >= reach || d < .01) return p;
-                double push = 1 - d / reach; return p + v / d * push * push * reach * .6;
-            }
-            Point Home(int j, int of)
-            {
-                double turn = j * 2.399963 + spin, far = Math.Sqrt((j + .5) / of);
-                if (rose)
+                double a = Age(r, item.Word); if (a <= 0) break;
+                double x = w * .05 + (w * .9 - b.Widths[item.Line]) * align + item.X, y = Baseline(b, item.Line, cy + lower), k2 = b.Size / 100, burn = leaving ? 9 : a - Length(r, item.Word) * .8, u = Ease.Spring(a, 17, .7), gone = Ease.InOut(burn / .5);
+                Word(item.Shape, x, y + (1 - u) * b.Size * .35, b.Size, prefs.Words ? Ease.Mix(hi, fg, gone) : fg, Ease.Clamp(a / .1) * Ease.Lerp(1, .42, gone));
+                if (burn <= 0 || burn > 1.7 || !animate) continue;
+                var dots = item.Shape.Dots(); int skip = Math.Max(1, dots.Length / (tile ? 90 : 320));
+                for (int n = 0; n < dots.Length; n += skip)
                 {
-                    double sway = Math.Sin(t * .8) * .08, petal = .34 + .66 * Math.Pow(Math.Abs(Math.Cos(2.5 * (turn - spin * .7))), .7);
-                    return new(hubX + radius * far * petal * Math.Cos(turn) + sway * radius, cy + radius * far * petal * Math.Sin(turn));
-                }
-                far = .2 + .8 * Math.Round(far * 13) / 13; // grooves
-                return new(hubX + radius * far * Math.Cos(turn), cy + radius * far * Math.Sin(turn));
-            }
-            var a1 = (fg, .9); var a2 = (hi, 1.0); var a3 = (hi, .55); int total = tile ? 240 : 460;
-            for (int j = 0; j < total && !leaving; j++)
-            {
-                double dot = grain * (1.15 + .4 * Math.Sin(j * 1.7 + t * 2.2));
-                Stamp(j % 3 == 0 ? a1 : j % 3 == 1 ? a2 : a3, Away(Home(j, total)), dot);
-            }
-            if (!rose && !leaving) dc.DrawEllipse(Ink(hi, 1), null, Away(new(hubX, cy)), radius * .09, radius * .09);
-            double left = w * .42, room = w * .55, size = Math.Min(fs * 1.9, h * .46), middle = cy - h * .07;
-            void Swarm(int j, double a, double leave)
-            {
-                var s = Shape.Of(r.Words[j].Text.Trim(), heavy); double z = Math.Min(size, room / Math.Max(1, s.Width) * 100), k2 = z / 100, x = left + (room - s.Width * k2) / 2, y = middle + z * .34;
-                var dots = s.Dots(); double step = z / 100 * (dots.Length > 0 ? Math.Sqrt(s.Outline.Bounds.Width * s.Outline.Bounds.Height * .42 / dots.Length) : 1);
-                var brush = (prefs.Words ? hi : fg, 1 - leave);
-                for (int n = 0; n < dots.Length; n++)
-                {
-                    double seed = n * .618034 % 1, u = Ease.Out((a - seed * .12) / .4); if (u <= 0) continue;
-                    var goal = new Point(x + dots[n].X * k2, y + dots[n].Y * k2 - leave * leave * h * .1 * seed);
-                    var from = Home((int)(n * 7919L % total), total); var p = from + (goal - from) * u; p.Y -= Math.Sin(u * Math.PI) * h * .1 * (seed - .5);
-                    double dot = Ease.Lerp(grain, step * .56, u); Stamp(brush, Away(p), dot);
+                    double seed = Seed(n + 1.5), life = burn - seed * .5; if (life <= 0 || life > 1.2) continue; double v = life / 1.2, wind = Math.Sin(seed * 40 + life * 5) * b.Size * .16 * v + b.Size * .35 * v * v;
+                    var p = new Point(x + dots[n].X * k2 + wind, y + dots[n].Y * k2 - b.Size * (1.1 + seed) * v * (.5 + .5 * v)); Stamp((Ease.Mix(Ease.Mix(hi, Colors.White, .45), hi, v * 2), Math.Pow(1 - v, 1.4)), p, b.Size * .03 * (1 - .6 * v) + .4);
                 }
             }
-            if (k > 0 && age < .2 && !leaving) Swarm(k - 1, 99, Ease.Clamp(age / .2));
-            if (age >= 0) Swarm(k, age, 0);
-            Enter(r, leaving, () => Text(r, Flow(r.Words, Math.Min(fs * .5, h * .12), room, 2), left, room, .5, h * .84, Way.Light, .85));
         }
     }
 }

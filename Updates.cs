@@ -116,8 +116,8 @@ public partial class Player
                 if (!await Task.Run(() => Genuine(StagedFile, update))) { File.Delete(StagedFile); Noted("The download did not match its checksum, so it was discarded"); return; }
             }
             if (!await Healthy(StagedFile, update.Version)) { File.Delete(StagedFile); Noted($"Version {update.Version} does not start on this PC, so Luma stayed on {Current}"); return; }
-            staged = update; Noted($"Version {update.Version} is ready. It installs when you exit Luma."); BuildMenu();
-            tray?.ShowBalloonTip(6000, $"Luma {update.Version} is ready", "Right-click Luma's icon by the clock and choose Restart to update, or it installs when you exit.", System.Windows.Forms.ToolTipIcon.None);
+            staged = update; Noted($"Version {update.Version} is ready. It installs when you exit Luma.");
+            tray?.ShowBalloonTip(6000, $"Luma {update.Version} is ready", "Click Luma's icon by the clock and choose Restart to update, or it installs when you exit.", System.Windows.Forms.ToolTipIcon.None);
         }
         catch (UnauthorizedAccessException) { Noted("Luma can't write to its own folder. Move it somewhere like Documents to get updates."); }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or JsonException or KeyNotFoundException or InvalidOperationException or System.ComponentModel.Win32Exception) { Noted("Couldn't update just now. Luma will try again later."); }

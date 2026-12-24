@@ -11,7 +11,7 @@ namespace Luma;
 public partial class Player
 {
     double lyricSize => prefs.Size;
-    bool mini; bool scene => prefs.Scene;
+    bool mini;
     string last = "";
     async void LoadCover(GlobalSystemMediaTransportControlsSessionMediaProperties props)
     {
@@ -44,9 +44,7 @@ public partial class Player
         int i = Array.FindLastIndex(cues, c => c.Time <= seconds + shift);
         Previous.Visibility = lyrics && !mini ? Visibility.Visible : Visibility.Collapsed;
         Previous.Text = i > 0 ? cues[i - 1].Text : " ";
-        Scenery.Visibility = scene && !mini ? Visibility.Visible : Visibility.Collapsed;
-        Scenery.Opacity = lyrics ? .62 : 1;
-        Stage.Margin = new Thickness(0, mini ? 10 : 5, !lyrics && scene && !mini ? 200 : 0, mini ? 0 : 5);
+        Stage.Margin = new Thickness(0, mini ? 10 : 5, 0, mini ? 0 : 5);
         Line.FontSize = lyrics ? (mini ? Math.Min(26, lyricSize) : lyricSize) : (mini ? 20 : 30);
         Next.FontSize = lyrics ? 18 : 15;
         Next.Visibility = mini ? Visibility.Collapsed : Visibility.Visible;
@@ -58,7 +56,7 @@ public partial class Player
         else if (title == "")
         {
             Line.Text = "Ready when you are";
-            Next.Text = "Play a song or preview the lyrics here.";
+            Next.Text = "Play a song, or try the demo.";
         }
         else if (!online)
         {
@@ -117,12 +115,9 @@ public partial class Player
             using var output = File.Create(name + ".png"); png.Save(output);
         }
         Save("Welcome");
-        PreviewSong(null!, null!); clock.Stop(); Demo.Content = "Preview"; seconds = 8; Save("Lyrics");
-        prefs.Style = "Constellation"; seconds = 5.5; Save("Stars");
-        prefs.Style = "Messages"; Save("Messages");
-        prefs.Style = "Magnetic Rose"; Save("Rose");
-        prefs.Style = "Classic";
-
+        PreviewSong(null!, null!); clock.Stop(); Demo.Content = "Try a demo"; seconds = 8; Save("Lyrics");
+        foreach (var style in new[] { "Tide", "Thread", "Embers" }) { prefs.Style = style; seconds = 5.5; Save(style); }
+        prefs.Style = "Lines";
         Fold(null!, null!); Save("Mini"); Close();
     }
 }

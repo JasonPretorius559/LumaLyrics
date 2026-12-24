@@ -72,6 +72,7 @@ public partial class Player : Window
             if (!TestProviders()) return 5;
             if (!TestUpdates()) return 9;
             if (!TestPace()) return 10;
+            if (!TestLooks()) return 11;
             var enhanced = Parse("[00:01]<00:01.0>first <00:02.25>second<00:03.0>").Single();
             if (enhanced.Text != "first second" || enhanced.Words?.Length != 2 || enhanced.Words[1].Start != 2.25) return 6;
             var rows = Parse("[offset:+100]\n[00:03.25][00:05.000]Two\n[00:00.10]One");
@@ -87,7 +88,7 @@ public partial class Player : Window
     }
     public Player()
     {
-        InitializeComponent();
+        InitializeComponent(); FontFamily = Shape.Sans;
         http.DefaultRequestHeaders.UserAgent.ParseAdd("LumaLyrics/" + Current);
         timer.Tick += async (_, _) => { Draw(); if (clock.IsRunning || busy) return;
             string shown = spotifyTitle; SpotifyPaused();
@@ -200,7 +201,7 @@ public partial class Player : Window
     void PreviewSong(object sender, RoutedEventArgs e)
     {
         Reset(); Cover.Background = null; coverScene = null; RefreshBackdrops();
-        if (clock.IsRunning) { clock.Reset(); title = artist = ""; Demo.Content = "Preview"; message = "Waiting for music"; tick = 0; return; }
+        if (clock.IsRunning) { clock.Reset(); title = artist = ""; Demo.Content = "Try a demo"; message = "Waiting for music"; tick = 0; return; }
         title = "First light"; artist = "Luma demo"; duration = 16;
         cues = Parse("[00:00]A little light across the room\n[00:04]Watch the words move with the beat\n[00:08]Keep the music close\n[00:12]Let the morning find us here");
         clock.Restart(); Demo.Content = "Back to live";

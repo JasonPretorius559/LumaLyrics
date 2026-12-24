@@ -1,0 +1,103 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Luma;
+
+/// <summary>The ways lyrics can look: their names, sample colours and backdrops.</summary>
+public partial class Player
+{
+    /// <summary>Card and inks colour the sample. Field is the base, glow and deep colour of the backdrop.</summary>
+    sealed record Look(string Name, string Mood, string Caption, string Card, string Ink, string Lit, string Rest, string[] Field);
+    static readonly Look[] Looks = [
+        new("Lines", "Calm", "Lyrics that glide as you listen", "#14505D", "#FFFFFF", "#FFFFFF", "#A9C6CB", ["14505D", "A8623A", "0B2F3A"]),
+        new("Verse", "Calm", "Read a whole verse ahead", "#E9E4F5", "#2A2050", "#6A3FC8", "#7E76A0", ["3B3270", "8C5AA8", "1A1638"]),
+        new("Sweep", "Calm", "Colour follows the voice", "#F3C64E", "#2B1D00", "#8A4B00", "#6B531A", ["7A4A12", "D9962F", "3A2208"]),
+        new("Haze", "Calm", "Letters gather out of the mist", "#5E6B78", "#FFFFFF", "#FFFFFF", "#C9D1D8", ["4A5663", "9AA8B0", "242C35"]),
+        new("Tide", "Calm", "Words rise on a waterline", "#DCEBF7", "#0B4C86", "#2F7FC4", "#5C87AB", ["1D5C94", "7FB4D8", "0C2F52"]),
+        new("Thread", "Playful", "A conversation with the song", "#E3EDEF", "#1D1D1F", "#6A3FC8", "#77777D", ["4A3A86", "B5668C", "221B45"]),
+        new("Skyline", "Playful", "Letters build a city", "#1C1F3B", "#FFD9A0", "#F4845F", "#A5A8C8", ["2A2F5C", "C4685A", "12142B"]),
+        new("Departures", "Playful", "The song on a station board", "#26292E", "#F7E9C3", "#FFC94A", "#9BA0A8", ["30363D", "6E5B34", "15181C"]),
+        new("Labels", "Playful", "Every word stuck down by hand", "#CFE6D4", "#17402A", "#1E8E4E", "#5B8069", ["1F5B3E", "9FB85A", "0E2E20"]),
+        new("Poster", "Bold", "One word, edge to edge", "#D8412F", "#FFF3E6", "#FFF3E6", "#F6B9A8", ["B23424", "E8804A", "571610"]),
+        new("Marquee", "Bold", "The song as one long line", "#0F1E4A", "#FFFFFF", "#7FE3FF", "#93A0CC", ["18306E", "3E8FB0", "0A1433"]),
+        new("Embers", "Bold", "Sung words burn away as sparks", "#1B1210", "#FFE7D1", "#FF8A3D", "#A98C7C", ["3A1C14", "B4531F", "140A08"])
+    ];
+    static readonly string[] Styles = Looks.Select(x => x.Name).ToArray();
+    static Look LookOf(string name) => Looks.FirstOrDefault(x => x.Name == name) ?? Looks[0];
+
+    /// <summary>Carries settings from before version 2 over to the look that replaced each old one.</summary>
+    static string Successor(string old) => old switch
+    {
+        "Classic" => "Lines",
+        "Karaoke" => "Sweep",
+        "Silk" => "Haze",
+        "Messages" => "Thread",
+        "Song Wall" => "Verse",
+        "Wall" => "Skyline",
+        "Butter" or "Fisheye" or "Fisheye Visual" => "Labels",
+        "Codestyle" or "Codestyle Visual" or "Slot Machine" => "Departures",
+        "Flashbang" or "Flashbang Visual" => "Poster",
+        "Fishbang" => "Marquee",
+        "Branches" or "Constellation" or "Web" => "Tide",
+        "Record" or "Magnetic Rose" => "Embers",
+        _ => old
+    };
+    static void Migrate(Preferences p)
+    {
+        if (p.Design >= 2) return;
+        p.Design = 2; var fresh = new Preferences();
+        p.Style = Successor(p.Style); p.Pinned = (p.Pinned ?? []).Select(Successor).Where(Styles.Contains).ToHashSet();
+        if (p.Font == "Segoe UI") p.Font = fresh.Font;
+        // Colours the person chose stay. The old defaults make way for the new ones.
+        if (p.Text == "#FFF4DE") p.Text = fresh.Text;
+        if (p.Accent == "#FFAC82") { p.Accent = fresh.Accent; p.Auto = true; }
+        if (p.Secondary == "#C3B5D0") p.Secondary = fresh.Secondary;
+    }
+
+    // Two backdrops are enough for a crossfade. Repainting them keeps graphics memory level however many looks are tried.
+    readonly (int Sky, WriteableBitmap? Bitmap, ImageBrush? Brush)[] skies = [(-1, null, null), (-1, null, null)];
+    int newestSky;
+    int activeIndex => Math.Max(0, Array.IndexOf(Styles, prefs.Style));
+    /// <summary>A still, softly lit field in the look's own colours.</summary>
+    ImageBrush Sky(int n)
+    {
+        int held = Array.FindIndex(skies, x => x.Sky == n);
+        if (held >= 0) { newestSky = held; return skies[held].Brush!; }
+        const int w = 960, h = 600;
+        var tones = Looks[n].Field.Select(x => Convert.ToInt32(x, 16)).ToArray(); var pixels = new int[w * h];
+        System.Threading.Tasks.Parallel.For(0, h, y =>
+        {
+            uint seed = (uint)(y + 1) * 2654435769; seed = (seed ^ seed >> 15) * 2246822519; seed = (seed ^ seed >> 13) * 3266489917;
+            var rnd = new Random((int)((seed ^ seed >> 16) & 0x7FFFFFFF));
+            double v = (double)y / h;
+            for (int x = 0; x < w; x++)
+            {
+                double u = (double)x / w;
+                double glow = Ease.InOut(1.15 - Math.Sqrt(Math.Pow((u - .88) / .5, 2) + Math.Pow((v - .1) / .62, 2))), deep = Ease.InOut(1.1 - Math.Sqrt(Math.Pow((u - .42) / .75, 2) + Math.Pow((v - 1.08) / .7, 2)));
+                double dither = rnd.NextDouble() - .5; int all = 0;
+                for (int shift = 16; shift >= 0; shift -= 8)
+                {
+                    double C(int i) => tones[i] >> shift & 255;
+                    all |= (int)Math.Clamp(Ease.Lerp(Ease.Lerp(C(0), C(1), glow * .82), C(2), deep * .9) + dither * 2.4 + .5, 0, 255) << shift;
+                }
+                pixels[y * w + x] = all;
+            }
+        });
+        newestSky = 1 - newestSky; ref var slot = ref skies[newestSky];
+        if (slot.Bitmap == null) { slot.Bitmap = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgr32, null); slot.Brush = new ImageBrush(slot.Bitmap) { Stretch = Stretch.Fill }; }
+        slot.Bitmap.WritePixels(new Int32Rect(0, 0, w, h), pixels, w * 4, 0); slot.Sky = n;
+        return slot.Brush!;
+    }
+
+    static bool TestLooks()
+    {
+        string[] before = ["Classic", "Karaoke", "Silk", "Messages", "Butter", "Fisheye", "Fisheye Visual", "Codestyle", "Codestyle Visual", "Flashbang", "Flashbang Visual", "Fishbang", "Slot Machine", "Song Wall", "Wall", "Branches", "Constellation", "Web", "Record", "Magnetic Rose"];
+        if (before.Any(x => !Styles.Contains(Successor(x))) || Styles.Distinct().Count() != Looks.Length) return false;
+        var old = new Preferences { Design = 0, Style = "Messages", Pinned = ["Classic", "Karaoke", "Constellation"], Text = "#FFF4DE", Accent = "#112233" }; Migrate(old);
+        return old is { Style: "Thread", Accent: "#112233", Text: "#FFFFFF", Design: 2 } && old.Pinned.SetEquals(["Lines", "Sweep", "Tide"]);
+    }
+}
