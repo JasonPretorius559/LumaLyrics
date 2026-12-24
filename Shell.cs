@@ -22,7 +22,7 @@ public partial class Player
     sealed record Tones(string Page, string Side, string Card, string Edge, string Text, string Sub, string Chosen, string Fill, string Raised, string Link);
     static readonly Tones Day = new("#F5F5F7", "#ECECEF", "#FFFFFF", "#E3E3E8", "#1D1D1F", "#5F5F65", "#15000000", "#E6E6EA", "#FFFFFF", "#0A5CBD");
     static readonly Tones Night = new("#1C1C1E", "#252528", "#2C2C2E", "#3D3D41", "#F5F5F7", "#AEAEB4", "#22FFFFFF", "#3A3A3D", "#6A6A70", "#6CB4FF");
-    static readonly Tones Glassy = new("#00000000", "#6B081E26", "#29FFFFFF", "#29FFFFFF", "#FFFFFF", "#D2FFFFFF", "#2EFFFFFF", "#29FFFFFF", "#FFFFFF", "#FFFFFF");
+    static readonly Tones Glassy = new("#00000000", "#85081E26", "#29FFFFFF", "#29FFFFFF", "#FFFFFF", "#D2FFFFFF", "#2EFFFFFF", "#29FFFFFF", "#FFFFFF", "#FFFFFF");
     const string Blue = "#0A6CDB";
     Tones tone = Day;
     static bool DarkWindows() => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
@@ -244,7 +244,7 @@ public partial class Player
         lookButton = Flat("", () => Go(1), "#29FFFFFF", "#FFFFFF", 14, 44); wallButton = Flat("", () => { prefs.Wallpaper = !prefs.Wallpaper; Apply(true); UpdateSource(); }, "#29FFFFFF", "#FFFFFF", 14, 44); foreach (var b in new[] { lookButton, wallButton }) b.Padding = new Thickness(15, 0, 15, 0);
         lookButton.ToolTip = "Change how the lyrics look";
         var bar = Across(13, nowArt, words, lookButton, wallButton); wallButton.Margin = new Thickness(8, 0, 0, 0);
-        g.Children.Add(new Border { Child = bar, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 0, 12, 26), Padding = new Thickness(11), CornerRadius = new CornerRadius(24), Background = Brush("#A6101C22"), BorderBrush = Brush("#29FFFFFF"), BorderThickness = new Thickness(1) });
+        g.Children.Add(new Border { Child = bar, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 0, 12, 26), Padding = new Thickness(11), CornerRadius = new CornerRadius(24), Background = Brush("#E6101C22"), BorderBrush = Brush("#29FFFFFF"), BorderThickness = new Thickness(1) });
         return g;
     }
     string wallShown = "";

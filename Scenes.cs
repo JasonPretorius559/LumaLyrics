@@ -51,7 +51,7 @@ public partial class Player
     // ---- backdrops ---------------------------------------------------------------------------------------------
     (Brush Brush, double Dim) Backdrop()
     {
-        if (prefs.Backdrop == 1 && coverScene != null) return (coverScene, .46);
+        if (prefs.Backdrop == 1 && coverScene != null) return (coverScene, .36 + .3 * coverLight);
         if (prefs.Backdrop == 2 && prefs.Picture != "")
         {
             if (picture.Path != prefs.Picture)
@@ -71,11 +71,18 @@ public partial class Player
     }
     void RefreshBackdrops()
     {
-        Tint.Background = coverScene;
+        Tint.Background = coverScene; Tint.Opacity = prefs.Opacity / 100 * (.62 - .4 * coverLight);
         // Now Playing always takes the album's colours, or the look's own when there is no cover.
-        if (tab == 0) scene2?.Show(coverScene ?? Sky(activeIndex), coverScene != null ? .34 : 0);
+        if (tab == 0) scene2?.Show(coverScene ?? Sky(activeIndex), coverScene != null ? .24 + .42 * coverLight : 0);
         if (walls.Count + curtain.Count == 0) return;
         var (brush, dim) = Backdrop(); foreach (var s in Sceneries) s.Show(brush, dim);
+    }
+    /// <summary>How bright the cover is, 0 to 1. Pale covers are dimmed more, so white type stays readable.</summary>
+    double coverLight;
+    static double Brightness(BitmapSource cover)
+    {
+        var small = new FormatConvertedBitmap(cover, PixelFormats.Gray8, null, 0); var buf = new byte[small.PixelWidth * small.PixelHeight]; small.CopyPixels(buf, small.PixelWidth, 0);
+        return buf.Average(x => (double)x) / 255;
     }
     static Brush Diffuse(BitmapSource cover)
     {

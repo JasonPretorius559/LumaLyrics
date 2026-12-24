@@ -30,7 +30,7 @@ public partial class Player
             bitmap.EndInit();
             bitmap.Freeze();
             art = Palette(bitmap); Cover.Background = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
-            coverScene = Diffuse(bitmap); RefreshBackdrops();
+            coverScene = Diffuse(bitmap); coverLight = Brightness(bitmap); RefreshBackdrops();
         }
         catch (Exception) { /* Keep the waveform when a player has no readable artwork. */ }
     }

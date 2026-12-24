@@ -106,7 +106,7 @@ public partial class Player
     {
         Topmost = prefs.Above;
         var fill = Panel.Background.Clone(); fill.Opacity = prefs.Opacity / 100; Panel.Background = fill;
-        Shadow.Opacity = fill.Opacity; Tint.Opacity = fill.Opacity * .6;
+        Shadow.Opacity = fill.Opacity; Tint.Opacity = fill.Opacity * (.62 - .4 * coverLight);
         if (rebuild && desktop) { SyncScreens(); SyncWalls(); }
         RefreshBackdrops();
         if (desktop) { saveTimer.Stop(); saveTimer.Start(); }

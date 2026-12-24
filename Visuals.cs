@@ -414,14 +414,16 @@ public partial class Player
         /// <summary>Words surface through a moving waterline, and the last line sinks back under it.</summary>
         void Tide(Row r)
         {
+            // Behind the icons and in the window the water carries on to the edges. Elsewhere it fades out.
+            bool open = view.Wall; double over = open ? w : 4, floor = open ? h * 4 : h + 4;
             double level = h * .64, swell = Math.Max(1.5, h * .012), since = Age(r.Time);
             Geometry Water(double lift, double phase, bool above)
             {
                 var g = new StreamGeometry(); using (var o = g.Open())
                 {
-                    o.BeginFigure(new(-4, above ? -h : h + 4), true, true);
-                    for (int n = 0; n <= 28; n++) { double x = -4 + (w + 8) * n / 28; o.LineTo(new(x, level + lift + swell * (Math.Sin(x / w * 9 + t * 1.3 + phase) + .6 * Math.Sin(x / w * 17 - t * .9 + phase * 2))), false, true); }
-                    o.LineTo(new(w + 4, above ? -h : h + 4), false, true);
+                    o.BeginFigure(new(-over, above ? -h : floor), true, true); int steps = open ? 84 : 28;
+                    for (int n = 0; n <= steps; n++) { double x = -over + (w + over * 2) * n / steps; o.LineTo(new(x, level + lift + swell * (Math.Sin(x / w * 9 + t * 1.3 + phase) + .6 * Math.Sin(x / w * 17 - t * .9 + phase * 2))), false, true); }
+                    o.LineTo(new(w + over, above ? -h : floor), false, true);
                 }
                 g.Freeze(); return g;
             }
@@ -439,7 +441,12 @@ public partial class Player
                 Word(item.Shape, w * .06 + (w * .88 - b.Widths[item.Line]) * side + item.X, y + bob + (1 - u) * (level - y + b.Size), b.Size, prefs.Words ? Ease.Mix(hi, fg, Ease.InOut((a - Length(r, item.Word)) / .5)) : fg, 1);
             }
             dc.Pop();
-            dc.DrawGeometry(Ink(hi, tile ? .55 : .16), null, Water(swell * 2.5, 2.1, false)); dc.DrawGeometry(Ink(hi, tile ? .75 : .2), null, Water(0, 0, false));
+            Brush Fill(double alpha)
+            {
+                if (tile || open) return Ink(hi, alpha);
+                var fading = new LinearGradientBrush(Ink(hi, alpha).Color, Ink(hi, 0).Color, new Point(0, level), new Point(0, h)) { MappingMode = BrushMappingMode.Absolute }; fading.Freeze(); return fading;
+            }
+            dc.DrawGeometry(Fill(tile ? .55 : .16), null, Water(swell * 2.5, 2.1, false)); dc.DrawGeometry(Fill(tile ? .75 : .2), null, Water(0, 0, false));
         }
 
         /// <summary>Each letter of the word stands on its own tower. The old block goes down as the next goes up.</summary>
@@ -454,9 +461,9 @@ public partial class Player
                 for (int n = 0; n < count; n++)
                 {
                     double wide = Wide(n), seed = Seed(n * 3.7 + j * 1.3 + row.Index * 5.1 + 1), up = Ease.Spring(a - n * .028, 13, .6) * (1 - Ease.InOut(fall * 1.3 - n * .3 / count)), tall = h * (.36 + .34 * seed) * up;
-                    if (up <= .01) { x += wide + gap; continue; }
-                    Color c = Ease.Mix(prefs.Words ? hi : fg, n % 2 == 0 ? fg : muted, new[] { 0, .75, .3 }[(n + j) % 3]); double top = h - tall, round = Math.Min(z * .14, wide * .3);
-                    dc.DrawRoundedRectangle(Ink(c, 1), null, new Rect(x, top, wide, tall + round * 2), round, round);
+                    if (up <= .01) { x += wide + gap; continue; } double below = view.Wall ? h * .8 * (1 - Ease.Clamp(up)) : 0;
+                    Color c = Ease.Mix(prefs.Words ? hi : fg, n % 2 == 0 ? fg : muted, new[] { 0, .75, .3 }[(n + j) % 3]); double top = h - tall + below, round = Math.Min(z * .14, wide * .3);
+                    dc.DrawRoundedRectangle(Ink(c, 1), null, new Rect(x, top, wide, tall + (view.Wall ? h * 3 : round * 2)), round, round);
                     var (outline, _, lw) = s.Letters[n]; var m = Matrix.Identity; m.Scale(z / 100, z / 100); m.Translate(x + (wide - lw * z / 100) / 2, top + z * .98);
                     Put(outline, m, Ink(On(c), 1)); x += wide + gap;
                 }
