@@ -30,8 +30,20 @@ Lyrics for whatever is playing on your PC, in a calm window coloured by the albu
 | Poster | Fill the whole width, one at a time |
 | Marquee | Slide past as one long line |
 | Embers | Hold while they are sung, then burn away as sparks |
+| Fisheye | Swell behind a round glass lens |
+| Fishbowl | Swim past the glass in one line |
+| Slots | Drop into three drums, with an emoji for the payout |
+| Vinyl | Lift off a spinning record with the album cover on its label |
+| Rose | Gather out of a flower made of dust |
+| Constellation | Light a star each |
+| Branches | Grow along a branch and come into leaf |
+| Web | Spin a web around the line |
+| Flash | Land one at a time, full force |
+| Moments | Come in short phrases with an emoji above |
 
-Point at a card to see it move. The star on a card keeps that look in the tray panel. Version 2 replaced the earlier styles; if you had one of those selected, Luma picks the closest new look.
+Point at a card to see it move. The star on a card keeps that look in the tray panel. The looks under **Retro** come from version 1 and were drawn again for this one.
+
+Words such as *love*, *fire* or *rain* bring their emoji along in Fisheye, Fishbowl, Slots, Flash, Moments, Thread and Labels. Turn that off with **Emoji for some words** under **Font and more**.
 
 ## How it moves
 

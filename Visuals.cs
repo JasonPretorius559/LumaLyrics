@@ -273,7 +273,7 @@ public partial class Player
         // ---- scenes --------------------------------------------------------------------------------------------
         public void Draw(int i)
         {
-            bool dots = !compact && style == "Embers";
+            bool dots = !compact && style is ("Embers" or "Vinyl" or "Rose");
             if (dots) (view.Dots ??= new()).Begin(w, h, VisualTreeHelper.GetDpi(view).DpiScaleX * (host.quality > 1 ? .6 : 1)); else view.Dots = null;
             bool code = style == "Code", page = code && !compact; // the editor brings its own background
             if (page) { }
@@ -286,7 +286,7 @@ public partial class Player
             }
             var row = Get(i);
             // These handle the change of line themselves; the rest hand over with a short fade.
-            bool rolls = !compact && (style is "Verse" or "Thread" or "Tide" or "Skyline" or "Departures" or "Poster" or "Marquee" or "Code" || style is "Lines" or "Haze" && prefs.Context);
+            bool rolls = !compact && (style is "Verse" or "Thread" or "Tide" or "Skyline" or "Departures" or "Poster" or "Marquee" or "Code" or "Fisheye" or "Fishbowl" or "Slots" || style is "Lines" or "Haze" && prefs.Context);
             double since = now - rows[i].Time;
             if (animate && (!rolls || row == null) && since < .22 && Get(i - 1) is { } gone)
             {
@@ -347,6 +347,13 @@ public partial class Player
                 case "Poster": Poster(r, k); break;
                 case "Marquee": Strip(r, k); break;
                 case "Embers": Burn(r, leaving); break;
+                case "Fisheye": Lens(r, k, false); break;
+                case "Fishbowl": Lens(r, k, true); break;
+                case "Slots": Slots(r, k); break;
+                case "Vinyl" or "Rose": Dust(r, k, age, leaving); break;
+                case "Constellation" or "Branches" or "Web": Figure(r, leaving); break;
+                case "Flash": Flash(r, k, age, leaving); break;
+                case "Moments": Moments(r, k); break;
                 case "Haze" when !prefs.Context: Text(r, Flow(r.Words, fs * 1.15, inner, 3), pad, inner, align, cy, Way.Gather); break;
                 case "Haze": Roll(r, h * .34, 1, .5, fs * 1.1, 2, Way.Gather); break;
                 case "Lines" when prefs.Context: Roll(r, h * .33, 1, .5, fs * 1.05, 2, Way.Light); break;
@@ -411,6 +418,8 @@ public partial class Player
                     double u = Ease.Spring(a), line = top + padY + b.Size * Lead * (item.Line + .5) + b.Size * .335;
                     Word(item.Shape, item.Back ? x + width - padX - Reach(b, item.Word) : x + padX + item.X, line + (1 - u) * b.Size * .55, b.Size, ink, Ease.Clamp(a / .14), .5 + .5 * u, (1 - Ease.Clamp(a / .2)) * b.Size * .16);
                 }
+                // The other side reacts to the first word that has an emoji.
+                int struck = Array.FindIndex(row.Words, x => Marked(x.Text)); if (struck >= 0) Icon(row.Words[struck].Text, mine ? x : x + width, top + size * .06, size * .92, d > 0 && !animate ? 99 : Age(row, struck) - .25);
                 Pop();
                 y -= size * .42 * room;
             }
@@ -545,7 +554,7 @@ public partial class Player
                     {
                         double u = Ease.Spring(a, 19, .6); var m = Matrix.Identity; double grow = Ease.Lerp(1.45, 1, u); m.ScaleAt(grow, grow, mid, middle); m.RotateAt((seed - .5) * 7 + (1 - u) * (seed > .5 ? 9 : -9), mid, middle);
                         Color c = ((j + r.Index) % 3) switch { 0 => hi, 1 => fg, _ => tile ? muted : Ease.Mix(hi, dark, .62) }; if (c == hi && Math.Abs(Light(hi) - Light(fg)) < .06 && !tile) c = Ease.Mix(hi, muted, .55);
-                        Push(m, Ease.Clamp(a / .09)); Box(x, middle - high / 2 + size * .05, tape, high, size * .1, Colors.Black, .16); Box(x, middle - high / 2, tape, high, size * .1, c, 1); Word(shapes[j], x + size * .33, middle + size * .35, size, On(c), 1); Pop();
+                        Push(m, Ease.Clamp(a / .09)); Box(x, middle - high / 2 + size * .05, tape, high, size * .1, Colors.Black, .16); Box(x, middle - high / 2, tape, high, size * .1, c, 1); Word(shapes[j], x + size * .33, middle + size * .35, size, On(c), 1); Icon(r.Words[j].Text, x + tape - size * .08, middle - high * .46, size * .7, a - .12); Pop();
                     }
                     if (!back) x += tape + size * .12;
                 }

@@ -73,6 +73,7 @@ public partial class Player : Window
             if (!TestUpdates()) return 9;
             if (!TestPace()) return 10;
             if (!TestLooks() || !TestCode()) return 11;
+            if (!Emoji.Test()) return 12;
             var enhanced = Parse("[00:01]<00:01.0>first <00:02.25>second<00:03.0>").Single();
             if (enhanced.Text != "first second" || enhanced.Words?.Length != 2 || enhanced.Words[1].Start != 2.25) return 6;
             var rows = Parse("[offset:+100]\n[00:03.25][00:05.000]Two\n[00:00.10]One");
@@ -82,7 +83,7 @@ public partial class Player : Window
             p.Fold(null!, null!); p.Fold(null!, null!); p.Close(); return ok ? 0 : 2;
         }
         if (!FirstCopy(args.Contains("--updated"))) return 0;
-        p.StartDesktop(); p.StartUpdates(); p.AnswerKnocks();
+        Emoji.Warm(); p.StartDesktop(); p.StartUpdates(); p.AnswerKnocks();
         // The floating player stays unopened until it is asked for. Hiding it while Windows was still showing it left an empty window behind.
         app.MainWindow = p; app.Startup += (_, _) => { p.Draw(); p.timer.Start(); p.Apply(true); p.OpenShell(); };
         int code = app.Run(); p.FinishUpdate(); return code;

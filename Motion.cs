@@ -103,6 +103,18 @@ sealed class Shape
         }
         return loops = all.ToArray();
     }
+    /// <summary>The word with every point of its outline moved, for the lens.</summary>
+    public Geometry Bend(Matrix place, Func<Point, Point> lens)
+    {
+        var result = new StreamGeometry { FillRule = FillRule.Nonzero };
+        using (var pen = result.Open())
+            foreach (var loop in Loops())
+            {
+                if (loop.Length < 2) continue; pen.BeginFigure(lens(place.Transform(loop[0])), true, true);
+                pen.PolyLineTo(loop.Skip(1).Select(p => lens(place.Transform(p))).ToArray(), false, false);
+            }
+        result.Freeze(); return result;
+    }
     /// <summary>Points spread evenly through the inside of the word, for the particle styles.</summary>
     public Point[] Dots()
     {

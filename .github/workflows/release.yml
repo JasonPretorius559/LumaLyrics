@@ -51,7 +51,11 @@ jobs:
           Test-Luma 'Start-up check' '--health ${{ steps.version.outputs.version }}'
           Test-Luma 'Tests' '--test'
           Test-Luma 'Desktop tests' '--desktop-test'
-          Move-Item out\LumaLyrics.exe LumaLyrics-${{ matrix.arch }}.exe
+          # Windows can hold on to a program for a moment after it has closed.
+          for ($try = 1; ; $try++) {
+            try { Copy-Item out\LumaLyrics.exe LumaLyrics-${{ matrix.arch }}.exe -ErrorAction Stop; break }
+            catch { if ($try -ge 10) { throw }; Start-Sleep 3 }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: LumaLyrics-${{ matrix.arch }}

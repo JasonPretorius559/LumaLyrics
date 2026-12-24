@@ -25,7 +25,17 @@ public partial class Player
         new("Code", "Playful", "The song, written as a program", "#0F131B", "#CDD6E2", "#FFFFFF", "#8E9EB0", ["1B2433", "3A5C8C", "0A0D14"]),
         new("Poster", "Bold", "One word, edge to edge", "#D8412F", "#FFF3E6", "#FFF3E6", "#F6B9A8", ["B23424", "E8804A", "571610"]),
         new("Marquee", "Bold", "The song as one long line", "#0F1E4A", "#FFFFFF", "#7FE3FF", "#93A0CC", ["18306E", "3E8FB0", "0A1433"]),
-        new("Embers", "Bold", "Sung words burn away as sparks", "#1B1210", "#FFE7D1", "#FF8A3D", "#A98C7C", ["3A1C14", "B4531F", "140A08"])
+        new("Embers", "Bold", "Sung words burn away as sparks", "#1B1210", "#FFE7D1", "#FF8A3D", "#A98C7C", ["3A1C14", "B4531F", "140A08"]),
+        new("Fisheye", "Retro", "Words swell behind a glass lens", "#0E6E78", "#FFFFFF", "#FFE27A", "#A5D3D6", ["0F5F6B", "4FB3A9", "082E38"]),
+        new("Fishbowl", "Retro", "The line swims past the glass", "#F2D9CE", "#5B2333", "#C43D5B", "#A67F83", ["7A3346", "E39A7B", "351320"]),
+        new("Slots", "Retro", "Three drums and a payout", "#7C1F2D", "#FFE9C9", "#FFC94A", "#D9A3A0", ["6E1C2A", "D08A3A", "2E0A12"]),
+        new("Vinyl", "Retro", "Words lift off a record", "#D9D2C3", "#2A2622", "#C2502E", "#8B8377", ["4A4038", "B8763F", "1A1613"]),
+        new("Rose", "Retro", "A flower made of dust", "#2B1224", "#FFD9E6", "#FF6F9C", "#A98296", ["4A1A38", "C4567F", "1C0916"]),
+        new("Constellation", "Retro", "Every word lights a star", "#101A3C", "#FFFFFF", "#FFE08A", "#8C99C4", ["16234F", "5A5FA8", "080D22"]),
+        new("Branches", "Retro", "The line grows and comes into leaf", "#E6EBD3", "#33401F", "#5E8C2A", "#8A9472", ["33502B", "A8B255", "16240F"]),
+        new("Web", "Retro", "Spun one word at a time", "#23262B", "#FFFFFF", "#9FE0D2", "#8D949C", ["2B343B", "5F8F8B", "111518"]),
+        new("Flash", "Retro", "One word at a time, full force", "#FFD02E", "#1A1400", "#1A1400", "#8A6C00", ["8A5A00", "FFC23A", "2E1C00"]),
+        new("Moments", "Retro", "Short phrases with an emoji", "#D7E3FF", "#1B2B5E", "#3D5BD9", "#7D8BB8", ["2E3F86", "8FA8E8", "131B40"])
     ];
     static readonly string[] Styles = Looks.Select(x => x.Name).ToArray();
     static Look LookOf(string name) => Looks.FirstOrDefault(x => x.Name == name) ?? Looks[0];
@@ -39,13 +49,14 @@ public partial class Player
         "Messages" => "Thread",
         "Song Wall" => "Verse",
         "Wall" => "Skyline",
-        "Butter" or "Fisheye" or "Fisheye Visual" => "Labels",
+        "Butter" => "Moments",
+        "Fisheye Visual" => "Fisheye",
         "Codestyle" or "Codestyle Visual" => "Code",
-        "Slot Machine" => "Departures",
-        "Flashbang" or "Flashbang Visual" => "Poster",
-        "Fishbang" => "Marquee",
-        "Branches" or "Constellation" or "Web" => "Tide",
-        "Record" or "Magnetic Rose" => "Embers",
+        "Slot Machine" => "Slots",
+        "Flashbang" or "Flashbang Visual" => "Flash",
+        "Fishbang" => "Fishbowl",
+        "Record" => "Vinyl",
+        "Magnetic Rose" => "Rose",
         _ => old
     };
     static void Migrate(Preferences p)
@@ -99,6 +110,6 @@ public partial class Player
         string[] before = ["Classic", "Karaoke", "Silk", "Messages", "Butter", "Fisheye", "Fisheye Visual", "Codestyle", "Codestyle Visual", "Flashbang", "Flashbang Visual", "Fishbang", "Slot Machine", "Song Wall", "Wall", "Branches", "Constellation", "Web", "Record", "Magnetic Rose"];
         if (before.Any(x => !Styles.Contains(Successor(x))) || Styles.Distinct().Count() != Looks.Length) return false;
         var old = new Preferences { Design = 0, Style = "Messages", Pinned = ["Classic", "Karaoke", "Constellation"], Text = "#FFF4DE", Accent = "#112233" }; Migrate(old);
-        return old is { Style: "Thread", Accent: "#112233", Text: "#FFFFFF", Design: 2 } && old.Pinned.SetEquals(["Lines", "Sweep", "Tide"]);
+        return old is { Style: "Thread", Accent: "#112233", Text: "#FFFFFF", Design: 2 } && old.Pinned.SetEquals(["Lines", "Sweep", "Constellation"]);
     }
 }

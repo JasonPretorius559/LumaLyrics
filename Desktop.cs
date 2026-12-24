@@ -49,6 +49,7 @@ public partial class Player
         public bool IdleStart { get; set; }
         public double IdleMinutes { get; set; } = 5;
         public bool LockAfter { get; set; } = true;
+        public bool Emoji { get; set; } = true;
         public bool LockKey { get; set; } = true;
         public int Align { get; set; }
         public double Size { get; set; } = 34;
@@ -243,7 +244,7 @@ public partial class Player
             OpenLuma(); if (studio == null) return 26;
             TogglePanel(); if (panel is not { IsVisible: true }) return 27; panel.UpdateLayout(); panel?.Close(); if (panel != null) return 27;
             File.WriteAllText(SettingsPath, "{\"Style\":\"Messages\",\"Size\":76,\"Align\":0,\"Auto\":true,\"Wallpaper\":true,\"Font\":\"Segoe UI\",\"Pinned\":[\"Classic\",\"Constellation\"]}"); prefs = new(); ReadSettings();
-            if (prefs.Style != "Thread" || prefs.Size != 76 || !prefs.Wallpaper || prefs.Font != "Inter" || !prefs.Pinned.SetEquals(["Lines", "Tide"])) return 28;
+            if (prefs.Style != "Thread" || prefs.Size != 76 || !prefs.Wallpaper || prefs.Font != "Inter" || !prefs.Pinned.SetEquals(["Lines", "Constellation"])) return 28;
             return 0;
         }
         finally { Leave(); File.Delete(SettingsPath); }

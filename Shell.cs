@@ -336,7 +336,7 @@ public partial class Player
     }
     void LooksPage()
     {
-        string[] moods = ["All", "Calm", "Playful", "Bold"];
+        string[] moods = ["All", "Calm", "Playful", "Bold", "Retro"];
         Heading("Looks", "Point at one to see it move.", Segments(moods, Array.IndexOf(moods, mood), n => { mood = moods[n]; RefreshStudio(); }));
         // The cards are the costly part of the page, so they are made once and only filtered after that.
         if (lookGrid == null || lookTone != (object)tone) { lookCards.Clear(); lookFresh.Clear(); lookTone = tone; lookGrid = Cards(); }
@@ -363,14 +363,14 @@ public partial class Player
         Entry(type, "Line up", null, Segments(["Left", "Centre", "Right"], prefs.Align, n => { prefs.Align = n; Apply(); RefreshStudio(); }));
         var ink = Group("Colours"); ColourRow(ink, "Lyrics", prefs.Text, v => prefs.Text = v); ColourRow(ink, "Word being sung", prefs.Accent, v => { prefs.Accent = v; prefs.Auto = false; }); ColourRow(ink, "Lines around it", prefs.Secondary, v => prefs.Secondary = v);
         LinkRow(ink, "Reset colours", () => { var d = new Preferences(); (prefs.Auto, prefs.Text, prefs.Accent, prefs.Secondary) = (d.Auto, d.Text, d.Accent, d.Secondary); Apply(); RefreshStudio(); });
-        var show = Group("Detail"); SwitchRow(show, "Colour the word being sung", null, prefs.Words, b => prefs.Words = b); SwitchRow(show, "Show the lines around it", "In Lines and Haze", prefs.Context, b => prefs.Context = b); SwitchRow(show, "Dark backing", "Helps on busy pictures and bright windows", prefs.Shadow, b => prefs.Shadow = b);
+        var show = Group("Detail"); SwitchRow(show, "Colour the word being sung", null, prefs.Words, b => prefs.Words = b); SwitchRow(show, "Emoji for some words", "In Fisheye, Fishbowl, Slots, Flash, Moments, Thread and Labels", prefs.Emoji, b => prefs.Emoji = b); SwitchRow(show, "Show the lines around it", "In Lines and Haze", prefs.Context, b => prefs.Context = b); SwitchRow(show, "Dark backing", "Helps on busy pictures and bright windows", prefs.Shadow, b => prefs.Shadow = b);
     }
     UniformGrid Cards()
     {
         var grid = new UniformGrid { Columns = 3, Margin = new Thickness(-11, 0, -11, 0) };
         foreach (var look in Looks)
         {
-            var view = new LyricView { Host = this, Tile = look.Name, ClipToBounds = true, Margin = new Thickness(look.Name is "Poster" or "Tide" or "Marquee" ? 0 : 14, 0, look.Name is "Poster" or "Tide" or "Marquee" ? 0 : 14, 0) };
+            var view = new LyricView { Host = this, Tile = look.Name, ClipToBounds = true, Margin = new Thickness(look.Name is "Poster" or "Tide" or "Marquee" or "Fishbowl" ? 0 : 14, 0, look.Name is "Poster" or "Tide" or "Marquee" or "Fishbowl" ? 0 : 14, 0) };
             var art = new Border { Height = 168, CornerRadius = new CornerRadius(17), Background = Brush(look.Card), Child = view };
             art.SizeChanged += (_, _) => art.Clip = new RectangleGeometry(new Rect(art.RenderSize), 17, 17);
             var ring = new Border { Child = art, BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(23), Padding = new Thickness(3) };
